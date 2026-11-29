@@ -1,6 +1,12 @@
 name = "lineup"
 main = "worker.js"
 compatibility_date = "2026-11-29"
+workers_dev = true
+
+routes = [
+ { pattern = "hockeylineup.com", custom_domain = true },
+ { pattern = "www.hockeylineup.com", custom_domain = true }
+]
 
 [assets]
 directory = "."

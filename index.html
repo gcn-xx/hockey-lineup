@@ -96,7 +96,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v11';
+var APPVER='v12';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -315,6 +315,16 @@ function syncCardHTML(t){
   '<div class="frow"><button class="btn acc" data-act="syncNow" style="flex:1">&#128260; Sync now</button>'+
   '<button class="btn danger" data-act="stopSync">Stop sharing</button></div></div>';
 }
+function backupsHTML(t){
+ var arr=t.localBackups||[];
+ if(!arr.length)return '';
+ var rows=arr.map(function(b,i){return {b:b,i:i};}).reverse().map(function(x){
+  return '<div class="trow"><span class="grow">'+new Date(x.b.savedAt).toLocaleString()+'</span>'+
+   '<button class="btn sm" data-act="restoreBackup" data-idx="'+x.i+'">Restore</button></div>';
+ }).join('');
+ return '<div class="card"><h3>&#9203; Recover previous version</h3>'+
+  '<p class="hint" style="margin:0 0 8px">Saved automatically right before a sync replaced this team\'s data, in case an edit got overwritten.</p>'+rows+'</div>';
+}
 function renderRoster(){
  var t=T();
  var h='';
@@ -338,6 +348,7 @@ function renderRoster(){
  }
  h+='</div>';
  h+=syncCardHTML(t);
+ h+=backupsHTML(t);
  h+='<div class="card"><h3>&#128241; Copy to home-screen app / Safari</h3><div class="frow"><button class="btn acc" data-act="copyT">Copy data</button><button class="btn acc" data-act="pasteT">Paste data</button></div>'+
   '<p class="hint">iPhone keeps Safari and home-screen app data separate. To move rosters between them: in the app that HAS the data tap Copy data, open the other one, tap Paste data. Also use this to move rosters between devices (send the text via Messages/Notes).</p></div>';
  h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
@@ -626,6 +637,16 @@ function applySyncPayload(t,data){
  t.games=data.games||[];
  UNDO[t.id]=[];REDO[t.id]=[];
 }
+/* keep a few local-only snapshots of a team's own data right before an incoming
+   sync overwrites it, so a losing/replaced edit is still recoverable. */
+function pushLocalBackup(t){
+ var arr=t.localBackups||(t.localBackups=[]);
+ arr.push({savedAt:Date.now(),name:t.name,
+  players:JSON.parse(JSON.stringify(t.players)),lines:JSON.parse(JSON.stringify(t.lines)),
+  pp:JSON.parse(JSON.stringify(t.pp)),pk:JSON.parse(JSON.stringify(t.pk)),
+  games:JSON.parse(JSON.stringify(t.games||[]))});
+ if(arr.length>5)arr.shift();
+}
 function doSync(manual){
  var t=T();
  if(!t.syncCode||syncing)return;
@@ -639,6 +660,7 @@ function doSync(manual){
     save();if(tab==='roster')render();
     if(manual)toast('Synced');
    }else if(res.status===409){
+    pushLocalBackup(t);
     applySyncPayload(t,res.body.data);
     t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
     sel=null;save();render();
@@ -672,7 +694,8 @@ function joinSync(){
  fetch(syncUrl(code)).then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
   .then(function(res){
    if(res.status!==200||!res.body.exists){toast('No shared roster found for that code');return;}
-   if(!confirm('Replace this team\'s roster, lines and games with the synced version? This cannot be undone locally.'))return;
+   if(!confirm('Replace this team\'s roster, lines and games with the synced version? Your current local data is saved as a recoverable backup first.'))return;
+   pushLocalBackup(t);
    applySyncPayload(t,res.body.data);
    t.syncCode=code;t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
    sel=null;save();render();
@@ -865,6 +888,15 @@ document.addEventListener('click',function(e){
   else if(act==='joinSync')joinSync();
   else if(act==='syncNow')doSync(true);
   else if(act==='stopSync')stopSync();
+  else if(act==='restoreBackup'){
+   var bArr=t.localBackups||[];
+   var bk=bArr[+actEl.dataset.idx];
+   if(!bk)return;
+   if(!confirm('Restore this version from '+new Date(bk.savedAt).toLocaleString()+'? Your current roster/lines will be replaced.'))return;
+   pushUndo(t);
+   t.name=bk.name;t.players=bk.players;t.lines=bk.lines;t.pp=bk.pp;t.pk=bk.pk;t.games=bk.games;
+   save();render();toast('Restored');
+  }
   return;
  }
  var chipEl=e.target.closest('.chip');
