@@ -14,7 +14,8 @@
 <link rel="manifest" href="manifest.json">
 <title>Hockey Lineup</title>
 <style>
-:root{--bg:#0a0a0a;--panel:#141414;--panel2:#1c1c1c;--line:#232323;--txt:#ededed;--mut:#8a8a8a;--acc:#4f8ff7;--danger:#e5484d}
+:root{--bg:#0a0a0a;--panel:#141414;--panel2:#1c1c1c;--line:#232323;--txt:#ededed;--mut:#8a8a8a;--acc:#4f8ff7;--danger:#e5484d;
+ --f:#4f8ff7;--d:#b388ff;--g:#f5a623;--pp:#34d399;--pk:#f2667a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
@@ -27,7 +28,7 @@ button{font-family:inherit}
 .btn.sm{padding:5px 9px;font-size:13px;border-radius:7px}
 main{padding:12px 12px 10px;max-width:560px;margin:0 auto}
 .h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:14px 2px 8px;font-weight:600}
-.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
+.sec{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
 .sechd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .sechd b{font-size:15px}
 .slotrow{display:flex;gap:8px;margin-bottom:8px}
@@ -80,22 +81,22 @@ select.inp{appearance:none;-webkit-appearance:none}
 </head>
 <body>
 <header id="hdr">
-  <button id="teamBtn" data-act="teams">&#127952; <span id="teamName"></span> &#9662;</button>
-  <button class="btn" id="shareBtn" data-act="share">Share</button>
+  <button id="teamBtn" data-act="teams">&#127954; <span id="teamName"></span> &#9662;</button>
+  <button class="btn acc" id="shareBtn" data-act="share">&#128228; Share</button>
   <span id="verBadge" style="font-size:10px;color:#666;margin-left:6px;white-space:nowrap"></span>
 </header>
 <main id="main"></main>
 <nav id="tabs">
-  <button data-tab="lines" class="on">Lines</button>
-  <button data-tab="units">PP / PK</button>
-  <button data-tab="roster">Roster</button>
+  <button data-tab="lines" class="on">&#128220; Lines</button>
+  <button data-tab="units">&#9889; PP / PK</button>
+  <button data-tab="roster">&#128101; Roster</button>
 </nav>
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v9';
+var APPVER='v10';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -105,6 +106,9 @@ var SECS={
  pk:{rows:2,cols:4,labels:['F','F','D','D'],tag:'PK'}
 };
 var SEC_ORDER=['f','d','g','pp','pk'];
+var CLR={F:'var(--f)',D:'var(--d)',G:'var(--g)',f:'var(--f)',d:'var(--d)',g:'var(--g)',pp:'var(--pp)',pk:'var(--pk)'};
+var HEX_CLR={f:'#4f8ff7',d:'#b388ff',g:'#f5a623',pp:'#34d399',pk:'#f2667a'};
+var SEC_ICON={f:'&#127954;',d:'&#128737;',g:'&#129349;',pp:'&#9889;',pk:'&#129508;'};
 
 function nid(){return 'p'+Math.random().toString(36).slice(2,10)+'0';}
 function newTeam(name){
@@ -219,7 +223,8 @@ function slotHTML(t,sec,i,j,val){
  var lab=val?'<span class="lab">'+SECS[sec].labels[j]+'</span>':'';
  var inner=val?chipHTML(t,val,{sec:sec,i:i,j:j}):'<span class="ph">add '+SECS[sec].labels[j]+'</span>';
  var full=val?' full':'';
- return '<div class="slot'+full+'" data-slot="1" data-sec="'+sec+'" data-i="'+i+'" data-j="'+j+'">'+lab+inner+'</div>';
+ var style=val?' style="border-left:3px solid '+CLR[sec]+'"':'';
+ return '<div class="slot'+full+'" data-slot="1" data-sec="'+sec+'" data-i="'+i+'" data-j="'+j+'"'+style+'>'+lab+inner+'</div>';
 }
 function secBlock(t,sec,title,autofill){
  var arr=slotsOf(t,sec),rows='';
@@ -228,8 +233,8 @@ function secBlock(t,sec,title,autofill){
   for(var j=0;j<SECS[sec].cols;j++)s+=slotHTML(t,sec,i,j,arr[i][j]);
   rows+='<div class="slotrow">'+s+'</div>';
  }
- var af=autofill?'<button class="btn sm" data-act="af" data-sec="'+sec+'">Auto</button>':'';
- return '<div class="sec"><div class="sechd"><b>'+esc(title)+'</b><span style="display:flex;gap:6px">'+af+
+ var af=autofill?'<button class="btn sm" data-act="af" data-sec="'+sec+'" style="color:'+CLR[sec]+';border-color:'+CLR[sec]+'">&#9889; Auto</button>':'';
+ return '<div class="sec" style="border-top-color:'+CLR[sec]+'"><div class="sechd"><b>'+SEC_ICON[sec]+' '+esc(title)+'</b><span style="display:flex;gap:6px">'+af+
   '<button class="btn sm" data-act="clear" data-sec="'+sec+'">Clear</button></span></div>'+rows+'</div>';
 }
 function benchChips(t){
@@ -242,8 +247,8 @@ function benchChips(t){
  }
  if(!out)out='<span class="hint" style="margin:0">All players placed</span>';
  var scratched=t.players.filter(function(p){return p.out;});
- var scrHTML=scratched.length?'<div class="hint" style="margin:8px 0 0;color:var(--danger)">Scratched: '+scratched.map(function(p){return esc(p.name);}).join(', ')+'</div>':'';
- return '<div class="bench"><div class="sechd" style="margin:0"><b>Bench</b><span class="hint" style="margin:0">tap a player, then a slot</span></div><div class="bwrap" id="benchWrap">'+out+'</div>'+scrHTML+'</div>';
+ var scrHTML=scratched.length?'<div class="hint" style="margin:8px 0 0;color:var(--danger)">&#128683; Scratched: '+scratched.map(function(p){return esc(p.name);}).join(', ')+'</div>':'';
+ return '<div class="bench"><div class="sechd" style="margin:0"><b>&#129681; Bench</b><span class="hint" style="margin:0">tap a player, then a slot</span></div><div class="bwrap" id="benchWrap">'+out+'</div>'+scrHTML+'</div>';
 }
 function toolbar(t){
  var canU=!!(UNDO[t.id]&&UNDO[t.id].length),canR=!!(REDO[t.id]&&REDO[t.id].length);
@@ -251,7 +256,7 @@ function toolbar(t){
   '<button class="btn sm" data-act="undo"'+(canU?'':' disabled')+'>&#8630; Undo</button>'+
   '<button class="btn sm" data-act="redo"'+(canR?'':' disabled')+'>&#8631; Redo</button>'+
   '<span style="flex:1"></span>'+
-  '<button class="btn sm" data-act="presets">Presets</button>'+
+  '<button class="btn sm" data-act="presets">&#128203; Presets</button>'+
   '</div>';
 }
 function renderLines(){
@@ -267,34 +272,35 @@ function badgesOf(t,pid){
  var out=[];
  SEC_ORDER.forEach(function(sec){
   var a=slotsOf(t,sec);
-  for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)if(a[i][j]===pid)out.push(rowLabel(sec,i));
+  for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)if(a[i][j]===pid)out.push({sec:sec,label:rowLabel(sec,i)});
  });
- return out.map(function(b){return '<span class="badge">'+b+'</span>';}).join('');
+ return out.map(function(b){return '<span class="badge" style="color:'+CLR[b.sec]+';border-color:'+CLR[b.sec]+'">'+b.label+'</span>';}).join('');
 }
 function renderRoster(){
  var t=T();
  var h='';
- h+='<div class="card"><h3>Add player</h3>'+
+ h+='<div class="card"><h3>&#10133; Add player</h3>'+
   '<div class="frow"><input class="inp" id="npName" placeholder="Name" style="flex:2"><input class="inp" id="npNum" placeholder="#" style="flex:1;max-width:64px" inputmode="numeric"></div>'+
   '<div class="frow"><select class="inp" id="npPos" style="flex:1"><option value="F">Forward</option><option value="D">Defence</option><option value="G">Goalie</option></select>'+
   '<select class="inp" id="npHand" style="flex:1"><option value="L">Left</option><option value="R">Right</option></select>'+
   '<button class="btn acc" data-act="addP">Add</button></div></div>';
- h+='<div class="card"><h3>Players ('+t.players.length+')</h3>';
+ h+='<div class="card"><h3>&#128101; Players ('+t.players.length+')</h3>';
  if(!t.players.length)h+='<div class="hint" style="margin:0">No players yet</div>';
  for(var i=0;i<t.players.length;i++){
   var p=t.players[i];
   h+='<div class="prow'+(p.out?' out':'')+'"><span class="grow"><span class="nm2">'+esc(p.name)+'</span>'+
    (p.nu?'<span class="meta">#'+esc(p.nu)+'</span>':'')+
-   '<span class="meta">'+esc(p.pos)+(p.hn?' · '+esc(p.hn):'')+'</span>'+
-   (p.out?'<span class="badge" style="color:var(--danger);border-color:var(--danger)">OUT</span>':'')+
+   '<span class="badge" style="color:'+CLR[p.pos]+';border-color:'+CLR[p.pos]+'">'+esc(p.pos)+'</span>'+
+   (p.hn?'<span class="meta">'+esc(p.hn)+'</span>':'')+
+   (p.out?'<span class="badge" style="color:var(--danger);border-color:var(--danger)">&#128683; OUT</span>':'')+
    badgesOf(t,p.id)+'</span>'+
-   '<button class="btn sm" data-act="toggleOut" data-pid="'+p.id+'">'+(p.out?'Activate':'Scratch')+'</button>'+
-   '<button class="btn sm" data-act="editP" data-pid="'+p.id+'">Edit</button></div>';
+   '<button class="btn sm" data-act="toggleOut" data-pid="'+p.id+'">'+(p.out?'&#9989; Activate':'&#128683; Scratch')+'</button>'+
+   '<button class="btn sm" data-act="editP" data-pid="'+p.id+'">&#9999;&#65039; Edit</button></div>';
  }
  h+='</div>';
- h+='<div class="card"><h3>Copy to home-screen app / Safari</h3><div class="frow"><button class="btn acc" data-act="copyT">Copy data</button><button class="btn acc" data-act="pasteT">Paste data</button></div>'+
+ h+='<div class="card"><h3>&#128241; Copy to home-screen app / Safari</h3><div class="frow"><button class="btn acc" data-act="copyT">Copy data</button><button class="btn acc" data-act="pasteT">Paste data</button></div>'+
   '<p class="hint">iPhone keeps Safari and home-screen app data separate. To move rosters between them: in the app that HAS the data tap Copy data, open the other one, tap Paste data. Also use this to move rosters between devices (send the text via Messages/Notes).</p></div>';
- h+='<div class="card"><h3>Backup</h3><div class="frow"><button class="btn" data-act="export">Export JSON file</button><button class="btn" data-act="import">Import JSON file</button><button class="btn danger" data-act="reset">Reset app</button></div>'+
+ h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
   '<p class="hint">Saves two files to Files/iCloud: the .json backup (restore via Import) and a readable lineup .txt. Roster &amp; lines live on this device.</p></div>';
  return h;
 }
@@ -377,10 +383,10 @@ function doShare(){
  else toast(txt);
 }
 function shareModal(){
- openModal('<h3>Share lineup</h3>'+
+ openModal('<h3>&#128228; Share lineup</h3>'+
   '<div class="frow" style="flex-direction:column">'+
-  '<button class="btn acc" data-act="shareText" style="width:100%">Share / copy as text</button>'+
-  '<button class="btn acc" data-act="shareImg" style="width:100%">Share / save as image</button>'+
+  '<button class="btn acc" data-act="shareText" style="width:100%">&#128172; Share / copy as text</button>'+
+  '<button class="btn acc" data-act="shareImg" style="width:100%">&#128247; Share / save as image</button>'+
   '</div>'+
   '<div class="frow" style="margin-top:6px"><button class="btn" data-act="closeModal">Cancel</button></div>');
 }
@@ -418,7 +424,7 @@ function shareImageCanvas(){
    }
    if(any||sec==='f'||sec==='d'||sec==='g')items.push({label:rowLabel(sec,i),text:parts.join('    ')});
   }
-  if(items.length)blocks.push({type:'sec',title:label,items:items});
+  if(items.length)blocks.push({type:'sec',title:label,sec:sec,items:items});
  });
  var asn={};
  SEC_ORDER.forEach(function(sec){var a=slotsOf(t,sec);for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)if(a[i][j])asn[a[i][j]]=1;});
@@ -446,8 +452,9 @@ function shareImageCanvas(){
    ctx.fillStyle='#8a8a8a';ctx.font=F_SEC;
    ctx.fillText(b.title.toUpperCase(),pad,y+10);
    y+=secH;
+   var hex=HEX_CLR[b.sec];
    b.items.forEach(function(it){
-    ctx.fillStyle='#4f8ff7';ctx.font=F_LAB;
+    ctx.fillStyle=hex;ctx.font=F_LAB;
     ctx.fillText(it.label,pad,y+15);
     ctx.fillStyle='#ededed';ctx.font=F_NAME;
     ctx.fillText(it.text,pad+56,y+16);
@@ -563,9 +570,9 @@ function doReset(){
 function openModal(html){$('#modal').innerHTML='<div class="mbox">'+html+'</div>';$('#modal').classList.remove('hidden');}
 function closeModal(){$('#modal').classList.add('hidden');$('#modal').innerHTML='';}
 function teamsModal(){
- var h='<h3>Teams</h3>';
+ var h='<h3>&#127952; Teams</h3>';
  S.teams.forEach(function(t){
-  h+='<div class="trow"><button class="grow" data-act="pickTeam" data-tid="'+t.id+'">'+esc(t.name)+(t.id===S.active?' &nbsp;<span class="badge">active</span>':'')+'</button>'+
+  h+='<div class="trow"><button class="grow" data-act="pickTeam" data-tid="'+t.id+'">'+esc(t.name)+(t.id===S.active?' &nbsp;<span class="badge" style="color:var(--pp);border-color:var(--pp)">active</span>':'')+'</button>'+
    '<button class="btn sm" data-act="renameTeam" data-tid="'+t.id+'">Rename</button>'+
    (S.teams.length>1?'<button class="btn sm danger" data-act="delTeam" data-tid="'+t.id+'">&#10005;</button>':'')+'</div>';
  });
@@ -577,7 +584,7 @@ function teamsModal(){
 }
 function editModal(pid){
  var t=T(),p=playerById(t,pid);if(!p)return;
- openModal('<h3>Edit player</h3>'+
+ openModal('<h3>&#9999;&#65039; Edit player</h3>'+
   '<div class="frow"><input class="inp" id="epName" value="'+esc(p.name)+'" placeholder="Name" style="flex:2">'+
   '<input class="inp" id="epNum" value="'+esc(p.nu||'')+'" placeholder="#" style="flex:1;max-width:70px" inputmode="numeric"></div>'+
   '<div class="frow"><select class="inp" id="epPos" style="flex:1">'+
@@ -590,7 +597,7 @@ function editModal(pid){
 
 function presetsModal(){
  var t=T(),presets=t.presets||(t.presets=[]);
- var h='<h3>Lineup presets</h3>';
+ var h='<h3>&#128203; Lineup presets</h3>';
  if(!presets.length)h+='<div class="hint" style="margin:0 0 10px">No saved presets yet for '+esc(t.name)+'</div>';
  presets.forEach(function(p){
   var d=new Date(p.savedAt);
