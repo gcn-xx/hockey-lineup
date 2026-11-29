@@ -1,0 +1,11 @@
+name = "lineup"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "hockey_lineup_sync"
+id = "03e2162dd87446c9bc516cdcc3b993ef"

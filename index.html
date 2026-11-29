@@ -56,7 +56,7 @@ main{padding:12px 12px 10px;max-width:560px;margin:0 auto}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .card h3{margin:0 0 10px;font-size:16px}
 .frow{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
-.inp{background:#101010;border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:10px;font-size:17px;min-width:0}
+.inp{background:#101010;border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:10px;font-size:17px;min-width:0;font-family:inherit}
 .inp:focus{outline:none;border-color:var(--acc)}
 select.inp{appearance:none;-webkit-appearance:none}
 .prow{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -96,7 +96,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v10';
+var APPVER='v11';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -111,17 +111,32 @@ var HEX_CLR={f:'#4f8ff7',d:'#b388ff',g:'#f5a623',pp:'#34d399',pk:'#f2667a'};
 var SEC_ICON={f:'&#127954;',d:'&#128737;',g:'&#129349;',pp:'&#9889;',pk:'&#129508;'};
 
 function nid(){return 'p'+Math.random().toString(36).slice(2,10)+'0';}
-function newTeam(name){
- return {id:nid(),name:name,players:[],presets:[],
-  lines:{f:[[null,null,null],[null,null,null],[null,null,null],[null,null,null]],
+function emptyLines(){
+ return {f:[[null,null,null],[null,null,null],[null,null,null],[null,null,null]],
          d:[[null,null],[null,null],[null,null]],
-         g:[[null,null]]},
+         g:[[null,null]]};
+}
+function newTeam(name){
+ return {id:nid(),name:name,players:[],games:[],syncCode:null,syncVersion:0,lastSynced:0,
+  lines:emptyLines(),
   pp:[[null,null,null,null,null],[null,null,null,null,null]],
   pk:[[null,null,null,null],[null,null,null,null]]};
 }
 function defaultState(){var t=newTeam('My Team');return {teams:[t],active:t.id};}
 function migrate(s){
- s.teams.forEach(function(t){if(!Array.isArray(t.presets))t.presets=[];});
+ s.teams.forEach(function(t){
+  if(!Array.isArray(t.games)){
+   if(Array.isArray(t.presets)&&t.presets.length){
+    t.games=t.presets.map(function(p){
+     return {id:p.id,opponent:'',date:new Date(p.savedAt).toISOString().slice(0,10),time:'',notes:p.name,savedAt:p.savedAt,lines:p.lines,pp:p.pp,pk:p.pk};
+    });
+   } else t.games=[];
+  }
+  delete t.presets;
+  if(typeof t.syncCode==='undefined')t.syncCode=null;
+  if(typeof t.syncVersion!=='number')t.syncVersion=0;
+  if(typeof t.lastSynced!=='number')t.lastSynced=0;
+ });
  return s;
 }
 function load(){
@@ -256,7 +271,7 @@ function toolbar(t){
   '<button class="btn sm" data-act="undo"'+(canU?'':' disabled')+'>&#8630; Undo</button>'+
   '<button class="btn sm" data-act="redo"'+(canR?'':' disabled')+'>&#8631; Redo</button>'+
   '<span style="flex:1"></span>'+
-  '<button class="btn sm" data-act="presets">&#128203; Presets</button>'+
+  '<button class="btn sm" data-act="games">&#128197; Games</button>'+
   '</div>';
 }
 function renderLines(){
@@ -275,6 +290,30 @@ function badgesOf(t,pid){
   for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)if(a[i][j]===pid)out.push({sec:sec,label:rowLabel(sec,i)});
  });
  return out.map(function(b){return '<span class="badge" style="color:'+CLR[b.sec]+';border-color:'+CLR[b.sec]+'">'+b.label+'</span>';}).join('');
+}
+function timeAgo(ts){
+ if(!ts)return 'never';
+ var s=Math.floor((Date.now()-ts)/1000);
+ if(s<10)return 'just now';
+ if(s<60)return s+'s ago';
+ var m=Math.floor(s/60);
+ if(m<60)return m+'m ago';
+ var h=Math.floor(m/60);
+ if(h<24)return h+'h ago';
+ return Math.floor(h/24)+'d ago';
+}
+function syncCardHTML(t){
+ if(!t.syncCode){
+  return '<div class="card"><h3>&#128225; Team sync</h3>'+
+   '<p class="hint" style="margin:0 0 10px">Share this roster with your coaching staff. They can view and edit it from their own device; changes sync automatically every 10 minutes, or tap Sync now any time.</p>'+
+   '<div class="frow"><button class="btn acc" data-act="startSharing" style="flex:1">Start sharing</button>'+
+   '<button class="btn" data-act="joinSync" style="flex:1">Join with a code</button></div></div>';
+ }
+ return '<div class="card"><h3>&#128225; Team sync</h3>'+
+  '<p class="hint" style="margin:0 0 6px">Sync code: <b style="color:var(--txt);letter-spacing:.08em;font-size:16px">'+esc(t.syncCode)+'</b> — share this with your coaching staff.</p>'+
+  '<p class="hint" style="margin:0 0 10px">Last synced: '+timeAgo(t.lastSynced)+'</p>'+
+  '<div class="frow"><button class="btn acc" data-act="syncNow" style="flex:1">&#128260; Sync now</button>'+
+  '<button class="btn danger" data-act="stopSync">Stop sharing</button></div></div>';
 }
 function renderRoster(){
  var t=T();
@@ -298,6 +337,7 @@ function renderRoster(){
    '<button class="btn sm" data-act="editP" data-pid="'+p.id+'">&#9999;&#65039; Edit</button></div>';
  }
  h+='</div>';
+ h+=syncCardHTML(t);
  h+='<div class="card"><h3>&#128241; Copy to home-screen app / Safari</h3><div class="frow"><button class="btn acc" data-act="copyT">Copy data</button><button class="btn acc" data-act="pasteT">Paste data</button></div>'+
   '<p class="hint">iPhone keeps Safari and home-screen app data separate. To move rosters between them: in the app that HAS the data tap Copy data, open the other one, tap Paste data. Also use this to move rosters between devices (send the text via Messages/Notes).</p></div>';
  h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
@@ -566,6 +606,92 @@ function doReset(){
  localStorage.removeItem(LSKEY);S=defaultState();UNDO={};REDO={};closeModal();render();toast('Reset done');
 }
 
+/* ---------- team sync (shared code, last-write-wins) ---------- */
+var syncing=false,syncTimer=null;
+function syncUrl(code){return './api/sync/'+encodeURIComponent(code);}
+function genCode(){
+ var chars='abcdefghjkmnpqrstuvwxyz23456789',c='';
+ for(var i=0;i<6;i++)c+=chars[Math.floor(Math.random()*chars.length)];
+ return c;
+}
+function syncPayload(t){
+ return {name:t.name,players:t.players,lines:t.lines,pp:t.pp,pk:t.pk,games:t.games||[]};
+}
+function applySyncPayload(t,data){
+ if(data.name)t.name=data.name;
+ t.players=data.players||[];
+ t.lines=data.lines||emptyLines();
+ t.pp=data.pp||[[null,null,null,null,null],[null,null,null,null,null]];
+ t.pk=data.pk||[[null,null,null,null],[null,null,null,null]];
+ t.games=data.games||[];
+ UNDO[t.id]=[];REDO[t.id]=[];
+}
+function doSync(manual){
+ var t=T();
+ if(!t.syncCode||syncing)return;
+ syncing=true;
+ var body={baseVersion:t.syncVersion||0,data:syncPayload(t)};
+ fetch(syncUrl(t.syncCode),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+  .then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
+  .then(function(res){
+   if(res.status===200){
+    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
+    save();if(tab==='roster')render();
+    if(manual)toast('Synced');
+   }else if(res.status===409){
+    applySyncPayload(t,res.body.data);
+    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
+    sel=null;save();render();
+    toast('Someone else updated this roster — synced their version. Redo your change if needed.');
+   }else{
+    if(manual)toast('Sync failed');
+   }
+  })
+  .catch(function(){if(manual)toast('Sync failed — offline?');})
+  .then(function(){syncing=false;});
+}
+function startSharing(){
+ var t=T();
+ toast('Setting up sharing…');
+ tryCode(0);
+ function tryCode(attempt){
+  if(attempt>5){toast('Could not set up sharing — try again');return;}
+  var code=genCode();
+  fetch(syncUrl(code)).then(function(r){
+   if(r.status===404){
+    t.syncCode=code;t.syncVersion=0;save();render();doSync(true);
+   }else tryCode(attempt+1);
+  }).catch(function(){toast('Could not reach sync server');});
+ }
+}
+function joinSync(){
+ var code=prompt('Enter the sync code from your coaching staff:');
+ if(!code||!code.trim())return;
+ code=code.trim().toLowerCase();
+ var t=T();
+ fetch(syncUrl(code)).then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
+  .then(function(res){
+   if(res.status!==200||!res.body.exists){toast('No shared roster found for that code');return;}
+   if(!confirm('Replace this team\'s roster, lines and games with the synced version? This cannot be undone locally.'))return;
+   applySyncPayload(t,res.body.data);
+   t.syncCode=code;t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
+   sel=null;save();render();
+   toast('Joined sync');
+  }).catch(function(){toast('Could not reach sync server');});
+}
+function stopSync(){
+ var t=T();
+ if(!confirm('Stop syncing this team? Your local copy stays, but it will no longer update automatically.'))return;
+ t.syncCode=null;save();render();
+}
+function armAutoSync(){
+ if(syncTimer)clearInterval(syncTimer);
+ syncTimer=setInterval(function(){doSync(false);},10*60*1000);
+}
+document.addEventListener('visibilitychange',function(){
+ if(document.visibilityState==='visible')doSync(false);
+});
+
 /* ---------- modals ---------- */
 function openModal(html){$('#modal').innerHTML='<div class="mbox">'+html+'</div>';$('#modal').classList.remove('hidden');}
 function closeModal(){$('#modal').classList.add('hidden');$('#modal').innerHTML='';}
@@ -595,20 +721,33 @@ function editModal(pid){
   '<button class="btn" data-act="closeModal">Cancel</button></div>');
 }
 
-function presetsModal(){
- var t=T(),presets=t.presets||(t.presets=[]);
- var h='<h3>&#128203; Lineup presets</h3>';
- if(!presets.length)h+='<div class="hint" style="margin:0 0 10px">No saved presets yet for '+esc(t.name)+'</div>';
- presets.forEach(function(p){
-  var d=new Date(p.savedAt);
-  h+='<div class="trow"><button class="grow" data-act="loadPreset" data-pid="'+p.id+'">'+esc(p.name)+
-   '<span style="display:block;font-weight:400;font-size:12px;color:var(--mut)">'+d.toLocaleDateString()+'</span></button>'+
-   '<button class="btn sm" data-act="overwritePreset" data-pid="'+p.id+'">Update</button>'+
-   '<button class="btn sm danger" data-act="delPreset" data-pid="'+p.id+'">&#10005;</button></div>';
+function gamesModal(){
+ var t=T(),games=t.games||(t.games=[]);
+ var sorted=games.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||b.savedAt-a.savedAt;});
+ var h='<h3>&#128197; Games</h3>';
+ if(!sorted.length)h+='<div class="hint" style="margin:0 0 10px">No saved games yet for '+esc(t.name)+'</div>';
+ sorted.forEach(function(g){
+  var label=(g.opponent?'vs '+esc(g.opponent):'Game')+(g.date?' &middot; '+esc(g.date):'')+(g.time?' '+esc(g.time):'');
+  h+='<div class="trow" style="flex-wrap:wrap"><button class="grow" data-act="loadGame" data-gid="'+g.id+'">'+label+
+   (g.notes?'<span style="display:block;font-weight:400;font-size:12px;color:var(--mut);white-space:normal">'+esc(g.notes.slice(0,80))+(g.notes.length>80?'…':'')+'</span>':'')+
+   '</button>'+
+   '<button class="btn sm" data-act="editGame" data-gid="'+g.id+'">Edit</button>'+
+   '<button class="btn sm" data-act="overwriteGame" data-gid="'+g.id+'">Update lineup</button>'+
+   '<button class="btn sm danger" data-act="delGame" data-gid="'+g.id+'">&#10005;</button></div>';
  });
- h+='<div class="frow" style="margin-top:14px"><button class="btn acc" data-act="savePreset" style="width:100%">Save current lineup as preset</button></div>';
+ h+='<div class="frow" style="margin-top:14px"><button class="btn acc" data-act="newGameForm" style="width:100%">&#10133; Save current lineup as a game</button></div>';
  h+='<div class="frow" style="margin-top:4px"><button class="btn" data-act="closeModal" style="width:100%">Close</button></div>';
  openModal(h);
+}
+function gameFormModal(gid){
+ var t=T(),g=gid?(t.games||[]).find(function(x){return x.id===gid;}):null;
+ var today=new Date().toISOString().slice(0,10);
+ openModal('<h3>'+(g?'&#9999;&#65039; Edit game':'&#10133; Save current lineup as a game')+'</h3>'+
+  '<div class="frow"><input class="inp" id="gOpp" placeholder="Opponent" value="'+esc(g?g.opponent||'':'')+'" style="flex:1"></div>'+
+  '<div class="frow"><input class="inp" type="date" id="gDate" value="'+esc(g?g.date||today:today)+'" style="flex:1"><input class="inp" type="time" id="gTime" value="'+esc(g?g.time||'':'')+'" style="flex:1"></div>'+
+  '<div class="frow"><textarea class="inp" id="gNotes" placeholder="Notes" style="flex:1;min-height:80px;resize:vertical">'+esc(g?g.notes||'':'')+'</textarea></div>'+
+  '<div class="frow" style="margin-top:10px"><button class="btn acc" data-act="saveGameForm" data-gid="'+(g?g.id:'')+'" style="flex:1">Save</button>'+
+  '<button class="btn" data-act="games" style="flex:1">Cancel</button></div>');
 }
 
 /* ---------- global click handling ---------- */
@@ -646,7 +785,7 @@ document.addEventListener('click',function(e){
   else if(act==='delP'){
    if(confirm('Delete this player?')){removeAllSlots(t,actEl.dataset.pid);t.players=t.players.filter(function(x){return x.id!==actEl.dataset.pid;});save();closeModal();render();}
   }
-  else if(act==='pickTeam'){S.active=actEl.dataset.tid;save();closeModal();render();}
+  else if(act==='pickTeam'){S.active=actEl.dataset.tid;save();closeModal();render();if(T().syncCode)doSync(false);}
   else if(act==='renameTeam'){
    var tt=S.teams.find(function(x){return x.id===actEl.dataset.tid;});
    if(!tt)return;
@@ -682,39 +821,50 @@ document.addEventListener('click',function(e){
   else if(act==='reset')doReset();
   else if(act==='undo')doUndo();
   else if(act==='redo')doRedo();
-  else if(act==='presets')presetsModal();
-  else if(act==='savePreset'){
-   var nm=prompt('Preset name (e.g. "vs Rangers")');
-   if(!nm||!nm.trim())return;
-   var presets=t.presets||(t.presets=[]);
-   presets.push({id:nid(),name:nm.trim(),savedAt:Date.now(),
-    lines:JSON.parse(JSON.stringify(t.lines)),pp:JSON.parse(JSON.stringify(t.pp)),pk:JSON.parse(JSON.stringify(t.pk))});
-   save();presetsModal();toast('Preset saved');
+  else if(act==='games')gamesModal();
+  else if(act==='newGameForm')gameFormModal();
+  else if(act==='editGame')gameFormModal(actEl.dataset.gid);
+  else if(act==='saveGameForm'){
+   var gid=actEl.dataset.gid;
+   var opp=$('#gOpp').value.trim(),date=$('#gDate').value,time=$('#gTime').value,notes=$('#gNotes').value.trim();
+   var games=t.games||(t.games=[]);
+   if(gid){
+    var g=games.find(function(x){return x.id===gid;});
+    if(g){g.opponent=opp;g.date=date;g.time=time;g.notes=notes;}
+   }else{
+    games.push({id:nid(),opponent:opp,date:date||new Date().toISOString().slice(0,10),time:time,notes:notes,savedAt:Date.now(),
+     lines:JSON.parse(JSON.stringify(t.lines)),pp:JSON.parse(JSON.stringify(t.pp)),pk:JSON.parse(JSON.stringify(t.pk))});
+   }
+   save();gamesModal();toast(gid?'Game updated':'Game saved');
   }
-  else if(act==='loadPreset'){
-   var presets2=t.presets||[];
-   var pr=presets2.find(function(x){return x.id===actEl.dataset.pid;});
-   if(!pr)return;
+  else if(act==='loadGame'){
+   var games2=t.games||[];
+   var gm=games2.find(function(x){return x.id===actEl.dataset.gid;});
+   if(!gm)return;
    pushUndo(t);
    var validIds={};t.players.forEach(function(p){validIds[p.id]=1;});
    var sanitize=function(arr){return arr.map(function(row){return row.map(function(pid){return pid&&validIds[pid]?pid:null;});});};
-   t.lines={f:sanitize(pr.lines.f),d:sanitize(pr.lines.d),g:sanitize(pr.lines.g)};
-   t.pp=sanitize(pr.pp);t.pk=sanitize(pr.pk);
-   save();closeModal();render();toast('Loaded "'+pr.name+'"');
+   t.lines={f:sanitize(gm.lines.f),d:sanitize(gm.lines.d),g:sanitize(gm.lines.g)};
+   t.pp=sanitize(gm.pp);t.pk=sanitize(gm.pk);
+   save();closeModal();render();toast('Loaded lineup from '+(gm.opponent?'vs '+gm.opponent:'saved game'));
   }
-  else if(act==='overwritePreset'){
-   var presets3=t.presets||[];
-   var pr2=presets3.find(function(x){return x.id===actEl.dataset.pid;});
-   if(!pr2)return;
-   if(!confirm('Overwrite "'+pr2.name+'" with the current lineup?'))return;
-   pr2.lines=JSON.parse(JSON.stringify(t.lines));pr2.pp=JSON.parse(JSON.stringify(t.pp));pr2.pk=JSON.parse(JSON.stringify(t.pk));pr2.savedAt=Date.now();
-   save();presetsModal();toast('Preset updated');
+  else if(act==='overwriteGame'){
+   var games3=t.games||[];
+   var gm2=games3.find(function(x){return x.id===actEl.dataset.gid;});
+   if(!gm2)return;
+   if(!confirm('Overwrite the saved lineup for this game with the current one?'))return;
+   gm2.lines=JSON.parse(JSON.stringify(t.lines));gm2.pp=JSON.parse(JSON.stringify(t.pp));gm2.pk=JSON.parse(JSON.stringify(t.pk));
+   save();gamesModal();toast('Lineup updated');
   }
-  else if(act==='delPreset'){
-   if(!confirm('Delete this preset?'))return;
-   t.presets=(t.presets||[]).filter(function(x){return x.id!==actEl.dataset.pid;});
-   save();presetsModal();toast('Deleted');
+  else if(act==='delGame'){
+   if(!confirm('Delete this saved game?'))return;
+   t.games=(t.games||[]).filter(function(x){return x.id!==actEl.dataset.gid;});
+   save();gamesModal();toast('Deleted');
   }
+  else if(act==='startSharing')startSharing();
+  else if(act==='joinSync')joinSync();
+  else if(act==='syncNow')doSync(true);
+  else if(act==='stopSync')stopSync();
   return;
  }
  var chipEl=e.target.closest('.chip');
@@ -809,6 +959,8 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
  navigator.serviceWorker.register('./sw.js').catch(function(){});
 }
 render();
+armAutoSync();
+if(T().syncCode)doSync(false);
 </script>
 </body>
 </html>

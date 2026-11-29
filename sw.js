@@ -1,4 +1,4 @@
-var CACHE='liney-v10';
+var CACHE='liney-v11';
 var ASSETS=['./','./index.html','./manifest.json','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',function(e){
  e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS);}).then(function(){return self.skipWaiting();}));
@@ -9,9 +9,11 @@ self.addEventListener('activate',function(e){
  }).then(function(){return self.clients.claim();}));
 });
 /* Navigations: network-first (updates apply on next open), cache fallback for offline.
+   /api/*: always network, never cached (live sync data).
    Everything else: cache-first. */
 self.addEventListener('fetch',function(e){
  if(e.request.method!=='GET')return;
+ if(new URL(e.request.url).pathname.indexOf('/api/')===0)return;
  if(e.request.mode==='navigate'){
   e.respondWith(
    fetch(e.request).then(function(res){

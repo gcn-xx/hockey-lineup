@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "description": "Hockey Lineup PWA — static site, no build step",
   "scripts": {
-    "deploy": "wrangler pages deploy . --project-name=hockey-lineup",
-    "dev": "wrangler pages dev ."
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
