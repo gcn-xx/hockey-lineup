@@ -1,0 +1,13 @@
+{
+  "name": "hockey-lineup",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Hockey Lineup PWA — static site, no build step",
+  "scripts": {
+    "deploy": "wrangler pages deploy . --project-name=hockey-lineup",
+    "dev": "wrangler pages dev ."
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

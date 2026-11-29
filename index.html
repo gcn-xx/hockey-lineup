@@ -8,7 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lineup">
 <meta name="theme-color" content="#0a0a0a">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <title>Hockey Lineup</title>
 <style>
@@ -90,7 +92,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v7';
+var APPVER='v8';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -173,7 +175,6 @@ function rowLabel(sec,i){return SECS[sec].tag+(i+1);}
 /* ---------- rendering ---------- */
 function chipHTML(t,pid,inSlot){
  var p=playerById(t,pid);if(!p)return '';
- var h=esc(p.name)+(p.nu?'':'');
  var selCls=(sel&&sel.pid===pid)?' sel':'';
  var rm=inSlot?'<button class="rm" data-act="rm" data-sec="'+inSlot.sec+'" data-i="'+inSlot.i+'" data-j="'+inSlot.j+'">&#10005;</button>':'';
  return '<div class="chip'+selCls+'" data-pid="'+pid+'">'+
@@ -336,11 +337,10 @@ function downloadFile(name,content,mime){
 }
 function doExport(){
  var today=new Date().toISOString().slice(0,10);
- downloadFile('lineup-backup-'+today+'.json',JSON.stringify(S,null,2),'application/json');
  var txt=S.teams.map(function(t,i,arr){return buildShareText(t)+(i<arr.length-1?'\n\n———\n\n':'');}).join('');
- downloadFile('lineup-'+today+'.txt',txt,'text/plain');
+ downloadFile('lineup-backup-'+today+'.json',JSON.stringify(S,null,2),'application/json');
+ setTimeout(function(){downloadFile('lineup-'+today+'.txt',txt,'text/plain');},300);
  toast('Saved: backup + readable lineup');
- setTimeout(function(){downloadFile('lineup-'+today+'.txt',txt,'text/plain');},400);
 }
 function doImport(){
  var inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';
