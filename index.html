@@ -103,7 +103,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v15';
+var APPVER='v16';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -196,12 +196,23 @@ function pushUndo(t){
  if(st.length>40)st.shift();
  REDO[t.id]=[];
 }
+/* keep the active game's saved lineup in lockstep with the live one, so
+   "Update" is never required just to stay current while that game is active. */
+function syncActiveGameLineup(t){
+ if(!t.activeGameId)return;
+ var g=(t.games||[]).find(function(x){return x.id===t.activeGameId;});
+ if(!g)return;
+ g.lines=JSON.parse(JSON.stringify(t.lines));
+ g.pp=JSON.parse(JSON.stringify(t.pp));
+ g.pk=JSON.parse(JSON.stringify(t.pk));
+}
 function doUndo(){
  var t=T(),st=UNDO[t.id];
  if(!st||!st.length)return;
  var cur=snapshotLines(t),prev=st.pop();
  (REDO[t.id]=REDO[t.id]||[]).push(cur);
  t.lines=prev.lines;t.pp=prev.pp;t.pk=prev.pk;
+ syncActiveGameLineup(t);
  sel=null;save();render();
 }
 function doRedo(){
@@ -210,6 +221,7 @@ function doRedo(){
  var cur=snapshotLines(t),nxt=st.pop();
  (UNDO[t.id]=UNDO[t.id]||[]).push(cur);
  t.lines=nxt.lines;t.pp=nxt.pp;t.pk=nxt.pk;
+ syncActiveGameLineup(t);
  sel=null;save();render();
 }
 /* place pid into target slot. src = {sec,i,j} or null (bench). Cross-section occupied -> displaced stays if src given (swap), else to bench. Same-section uniqueness enforced. */
@@ -228,6 +240,7 @@ function place(t,tgt,pid,src){
   /* src null: displaced player simply returns to bench (slot overwritten) */
  }
  arr[tgt.i][tgt.j]=pid;
+ syncActiveGameLineup(t);
  save();render();
 }
 function rowLabel(sec,i){return SECS[sec].tag+(i+1);}
@@ -394,7 +407,7 @@ function toast(msg){
  var el=$('#toast');el.textContent=msg;el.classList.add('show');
  clearTimeout(toast._t);toast._t=setTimeout(function(){el.classList.remove('show');},1700);
 }
-function doClear(sec){var t=T();pushUndo(t);var a=slotsOf(t,sec);for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)a[i][j]=null;save();render();}
+function doClear(sec){var t=T();pushUndo(t);var a=slotsOf(t,sec);for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++)a[i][j]=null;syncActiveGameLineup(t);save();render();}
 function doAuto(sec){
  var t=T();
  pushUndo(t);
@@ -405,7 +418,7 @@ function doAuto(sec){
   for(var i=0;i<a.length;i++)for(var j=0;j<a[i].length;j++){
    if(!a[i][j]&&k<pool.length){a[i][j]=pool[k].id;k++;}
   }
-  save();render();return;
+  syncActiveGameLineup(t);save();render();return;
  }
  if(sec==='pp'||sec==='pk'){
   var inPP={},pool2=[],order=sec==='pp'?['F','D']:['D','F'];
@@ -416,7 +429,7 @@ function doAuto(sec){
   for(var i3=0;i3<a2.length;i3++)for(var j3=0;j3<a2[i3].length;j3++){
    if(!a2[i3][j3]&&k2<pool2.length){a2[i3][j3]=pool2[k2].id;k2++;}
   }
-  save();render();
+  syncActiveGameLineup(t);save();render();
  }
 }
 function buildShareText(team){
@@ -765,7 +778,7 @@ function gamesModal(){
  var t=T(),games=t.games||(t.games=[]);
  var sorted=games.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||b.savedAt-a.savedAt;});
  var h='<h3>&#128197; Games</h3>';
- h+='<p class="hint" style="margin:0 0 10px">Tap a game to load its lineup into the Lines/PP-PK tabs. The one you\'re currently working on is marked and shown at the top of the screen.</p>';
+ h+='<p class="hint" style="margin:0 0 10px">Tap a game to load its lineup. While it\'s active (shown at the top of the screen), any line changes save into it automatically — no need to tap Update.</p>';
  if(!sorted.length)h+='<div class="hint" style="margin:0 0 10px">No saved games yet for '+esc(t.name)+'</div>';
  sorted.forEach(function(g){
   var isActive=g.id===t.activeGameId;
@@ -775,7 +788,8 @@ function gamesModal(){
    (g.notes?'<span style="display:block;font-weight:400;font-size:12px;color:var(--mut);white-space:normal">'+esc(g.notes.slice(0,80))+(g.notes.length>80?'…':'')+'</span>':'')+
    '</button>'+
    '<button class="btn sm" data-act="editGame" data-gid="'+g.id+'">Edit details</button>'+
-   '<button class="btn sm'+(isActive?' acc':'')+'" data-act="overwriteGame" data-gid="'+g.id+'" title="Replace this game\'s saved lineup with the current one">Update</button>'+
+   (isActive?'<span class="badge" style="color:var(--acc);border-color:var(--acc)">Live-synced</span>':
+    '<button class="btn sm" data-act="overwriteGame" data-gid="'+g.id+'" title="Replace this game\'s saved lineup with the current one">Update</button>')+
    '<button class="btn sm danger" data-act="delGame" data-gid="'+g.id+'">&#10005;</button></div>';
  });
  h+='<div class="frow" style="margin-top:14px"><button class="btn acc" data-act="newGameForm" style="width:100%">&#10133; Save current lineup as a new game</button></div>';
@@ -803,7 +817,7 @@ document.addEventListener('click',function(e){
   else if(act==='shareImg'){doShareImage();closeModal();}
   else if(act==='teams')teamsModal();
   else if(act==='closeModal')closeModal();
-  else if(act==='rm'){e.stopPropagation();pushUndo(t);var a=slotsOf(t,actEl.dataset.sec);a[+actEl.dataset.i][+actEl.dataset.j]=null;sel=null;save();render();return;}
+  else if(act==='rm'){e.stopPropagation();pushUndo(t);var a=slotsOf(t,actEl.dataset.sec);a[+actEl.dataset.i][+actEl.dataset.j]=null;sel=null;syncActiveGameLineup(t);save();render();return;}
   else if(act==='clear')doClear(actEl.dataset.sec);
   else if(act==='af')doAuto(actEl.dataset.sec);
   else if(act==='addP'){
@@ -816,7 +830,7 @@ document.addEventListener('click',function(e){
   else if(act==='toggleOut'){
    var po=playerById(t,actEl.dataset.pid);
    if(po){
-    if(!po.out){pushUndo(t);removeAllSlots(t,po.id);}
+    if(!po.out){pushUndo(t);removeAllSlots(t,po.id);syncActiveGameLineup(t);}
     po.out=!po.out;
     save();render();
    }
@@ -887,7 +901,7 @@ document.addEventListener('click',function(e){
    var gm=games2.find(function(x){return x.id===actEl.dataset.gid;});
    if(!gm)return;
    pushUndo(t);
-   var validIds={};t.players.forEach(function(p){validIds[p.id]=1;});
+   var validIds={};t.players.forEach(function(p){if(!p.out)validIds[p.id]=1;});
    var sanitize=function(arr){return arr.map(function(row){return row.map(function(pid){return pid&&validIds[pid]?pid:null;});});};
    t.lines={f:sanitize(gm.lines.f),d:sanitize(gm.lines.d),g:sanitize(gm.lines.g)};
    t.pp=sanitize(gm.pp);t.pk=sanitize(gm.pk);
@@ -998,7 +1012,7 @@ window.addEventListener('pointerup',function(e){
  }
  if(el&&el.closest('#benchWrap')){
   var src=findSlot(t,d.pid);
-  if(src){pushUndo(t);removeFromSection(t,src.sec,d.pid);save();render();}
+  if(src){pushUndo(t);removeFromSection(t,src.sec,d.pid);syncActiveGameLineup(t);save();render();}
   return;
  }
 });
