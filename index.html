@@ -96,7 +96,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v13';
+var APPVER='v14';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -238,8 +238,7 @@ function slotHTML(t,sec,i,j,val){
  var lab=val?'<span class="lab">'+SECS[sec].labels[j]+'</span>':'';
  var inner=val?chipHTML(t,val,{sec:sec,i:i,j:j}):'<span class="ph">add '+SECS[sec].labels[j]+'</span>';
  var full=val?' full':'';
- var style=val?' style="border-left:3px solid '+CLR[sec]+'"':'';
- return '<div class="slot'+full+'" data-slot="1" data-sec="'+sec+'" data-i="'+i+'" data-j="'+j+'"'+style+'>'+lab+inner+'</div>';
+ return '<div class="slot'+full+'" data-slot="1" data-sec="'+sec+'" data-i="'+i+'" data-j="'+j+'">'+lab+inner+'</div>';
 }
 function secBlock(t,sec,title,autofill){
  var arr=slotsOf(t,sec),rows='';
