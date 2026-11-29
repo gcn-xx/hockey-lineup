@@ -20,7 +20,11 @@
 html,body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 button{font-family:inherit}
-#hdr{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:rgba(10,10,10,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+#hdr{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:rgba(10,10,10,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.hdrrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gamebar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:13px}
+.gamebar.hidden{display:none}
+.gamebar .gb-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;cursor:pointer}
 #teamBtn{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:9px 13px;font-size:17px;font-weight:600;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 12px;font-size:14px}
 .btn.acc{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
@@ -81,9 +85,12 @@ select.inp{appearance:none;-webkit-appearance:none}
 </head>
 <body>
 <header id="hdr">
-  <button id="teamBtn" data-act="teams">&#127954; <span id="teamName"></span> &#9662;</button>
-  <button class="btn acc" id="shareBtn" data-act="share">&#128228; Share</button>
-  <span id="verBadge" style="font-size:10px;color:#666;margin-left:6px;white-space:nowrap"></span>
+  <div class="hdrrow">
+    <button id="teamBtn" data-act="teams">&#127954; <span id="teamName"></span> &#9662;</button>
+    <button class="btn acc" id="shareBtn" data-act="share">&#128228; Share</button>
+    <span id="verBadge" style="font-size:10px;color:#666;margin-left:6px;white-space:nowrap"></span>
+  </div>
+  <div id="gameBar" class="gamebar hidden"></div>
 </header>
 <main id="main"></main>
 <nav id="tabs">
@@ -96,7 +103,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v14';
+var APPVER='v15';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -117,7 +124,7 @@ function emptyLines(){
          g:[[null,null]]};
 }
 function newTeam(name){
- return {id:nid(),name:name,players:[],games:[],syncCode:null,syncVersion:0,lastSynced:0,
+ return {id:nid(),name:name,players:[],games:[],syncCode:null,syncVersion:0,lastSynced:0,activeGameId:null,
   lines:emptyLines(),
   pp:[[null,null,null,null,null],[null,null,null,null,null]],
   pk:[[null,null,null,null],[null,null,null,null]]};
@@ -136,6 +143,7 @@ function migrate(s){
   if(typeof t.syncCode==='undefined')t.syncCode=null;
   if(typeof t.syncVersion!=='number')t.syncVersion=0;
   if(typeof t.lastSynced!=='number')t.lastSynced=0;
+  if(typeof t.activeGameId==='undefined')t.activeGameId=null;
  });
  return s;
 }
@@ -354,10 +362,20 @@ function renderRoster(){
   '<p class="hint">Saves two files to Files/iCloud: the .json backup (restore via Import) and a readable lineup .txt. Roster &amp; lines live on this device.</p></div>';
  return h;
 }
+function renderGameBar(){
+ var t=T(),bar=$('#gameBar');
+ var g=(t.games||[]).find(function(x){return x.id===t.activeGameId;});
+ if(!g){bar.classList.add('hidden');bar.innerHTML='';return;}
+ bar.classList.remove('hidden');
+ var label=(g.opponent?'vs '+esc(g.opponent):'Untitled game')+(g.date?' · '+esc(g.date):'')+(g.time?' '+esc(g.time):'');
+ bar.innerHTML='<span class="gb-txt" data-act="games">&#128197; '+label+'</span>'+
+  '<button class="btn sm" data-act="clearActiveGame">Clear</button>';
+}
 function render(){
  save();
  $('#teamName').textContent=T().name;
  $('#verBadge').textContent=APPVER;
+ renderGameBar();
  var m=$('#main');
  if(tab==='lines')m.innerHTML=renderLines();
  else if(tab==='units')m.innerHTML=renderUnits();
@@ -747,17 +765,20 @@ function gamesModal(){
  var t=T(),games=t.games||(t.games=[]);
  var sorted=games.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||b.savedAt-a.savedAt;});
  var h='<h3>&#128197; Games</h3>';
+ h+='<p class="hint" style="margin:0 0 10px">Tap a game to load its lineup into the Lines/PP-PK tabs. The one you\'re currently working on is marked and shown at the top of the screen.</p>';
  if(!sorted.length)h+='<div class="hint" style="margin:0 0 10px">No saved games yet for '+esc(t.name)+'</div>';
  sorted.forEach(function(g){
-  var label=(g.opponent?'vs '+esc(g.opponent):'Game')+(g.date?' &middot; '+esc(g.date):'')+(g.time?' '+esc(g.time):'');
-  h+='<div class="trow" style="flex-wrap:wrap"><button class="grow" data-act="loadGame" data-gid="'+g.id+'">'+label+
+  var isActive=g.id===t.activeGameId;
+  var label=(g.opponent?'vs '+esc(g.opponent):'Untitled game')+(g.date?' &middot; '+esc(g.date):'')+(g.time?' '+esc(g.time):'');
+  h+='<div class="trow" style="flex-wrap:wrap"><button class="grow" data-act="loadGame" data-gid="'+g.id+'">'+
+   (isActive?'<span style="color:var(--acc)">&#9679; </span>':'')+label+
    (g.notes?'<span style="display:block;font-weight:400;font-size:12px;color:var(--mut);white-space:normal">'+esc(g.notes.slice(0,80))+(g.notes.length>80?'…':'')+'</span>':'')+
    '</button>'+
-   '<button class="btn sm" data-act="editGame" data-gid="'+g.id+'">Edit</button>'+
-   '<button class="btn sm" data-act="overwriteGame" data-gid="'+g.id+'">Update lineup</button>'+
+   '<button class="btn sm" data-act="editGame" data-gid="'+g.id+'">Edit details</button>'+
+   '<button class="btn sm'+(isActive?' acc':'')+'" data-act="overwriteGame" data-gid="'+g.id+'" title="Replace this game\'s saved lineup with the current one">Update</button>'+
    '<button class="btn sm danger" data-act="delGame" data-gid="'+g.id+'">&#10005;</button></div>';
  });
- h+='<div class="frow" style="margin-top:14px"><button class="btn acc" data-act="newGameForm" style="width:100%">&#10133; Save current lineup as a game</button></div>';
+ h+='<div class="frow" style="margin-top:14px"><button class="btn acc" data-act="newGameForm" style="width:100%">&#10133; Save current lineup as a new game</button></div>';
  h+='<div class="frow" style="margin-top:4px"><button class="btn" data-act="closeModal" style="width:100%">Close</button></div>';
  openModal(h);
 }
@@ -854,10 +875,12 @@ document.addEventListener('click',function(e){
     var g=games.find(function(x){return x.id===gid;});
     if(g){g.opponent=opp;g.date=date;g.time=time;g.notes=notes;}
    }else{
-    games.push({id:nid(),opponent:opp,date:date||new Date().toISOString().slice(0,10),time:time,notes:notes,savedAt:Date.now(),
-     lines:JSON.parse(JSON.stringify(t.lines)),pp:JSON.parse(JSON.stringify(t.pp)),pk:JSON.parse(JSON.stringify(t.pk))});
+    var newGame={id:nid(),opponent:opp,date:date||new Date().toISOString().slice(0,10),time:time,notes:notes,savedAt:Date.now(),
+     lines:JSON.parse(JSON.stringify(t.lines)),pp:JSON.parse(JSON.stringify(t.pp)),pk:JSON.parse(JSON.stringify(t.pk))};
+    games.push(newGame);
+    t.activeGameId=newGame.id;
    }
-   save();gamesModal();toast(gid?'Game updated':'Game saved');
+   save();gamesModal();renderGameBar();toast(gid?'Game updated':'Game saved');
   }
   else if(act==='loadGame'){
    var games2=t.games||[];
@@ -868,6 +891,7 @@ document.addEventListener('click',function(e){
    var sanitize=function(arr){return arr.map(function(row){return row.map(function(pid){return pid&&validIds[pid]?pid:null;});});};
    t.lines={f:sanitize(gm.lines.f),d:sanitize(gm.lines.d),g:sanitize(gm.lines.g)};
    t.pp=sanitize(gm.pp);t.pk=sanitize(gm.pk);
+   t.activeGameId=gm.id;
    save();closeModal();render();toast('Loaded lineup from '+(gm.opponent?'vs '+gm.opponent:'saved game'));
   }
   else if(act==='overwriteGame'){
@@ -876,13 +900,16 @@ document.addEventListener('click',function(e){
    if(!gm2)return;
    if(!confirm('Overwrite the saved lineup for this game with the current one?'))return;
    gm2.lines=JSON.parse(JSON.stringify(t.lines));gm2.pp=JSON.parse(JSON.stringify(t.pp));gm2.pk=JSON.parse(JSON.stringify(t.pk));
-   save();gamesModal();toast('Lineup updated');
+   t.activeGameId=gm2.id;
+   save();gamesModal();renderGameBar();toast('Lineup updated');
   }
   else if(act==='delGame'){
    if(!confirm('Delete this saved game?'))return;
+   if(t.activeGameId===actEl.dataset.gid)t.activeGameId=null;
    t.games=(t.games||[]).filter(function(x){return x.id!==actEl.dataset.gid;});
-   save();gamesModal();toast('Deleted');
+   save();gamesModal();renderGameBar();toast('Deleted');
   }
+  else if(act==='clearActiveGame'){t.activeGameId=null;save();render();}
   else if(act==='startSharing')startSharing();
   else if(act==='joinSync')joinSync();
   else if(act==='syncNow')doSync(true);
