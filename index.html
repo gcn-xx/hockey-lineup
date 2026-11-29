@@ -33,8 +33,8 @@ main{padding:12px 12px 10px;max-width:560px;margin:0 auto}
 .sechd b{font-size:15px}
 .slotrow{display:flex;gap:8px;margin-bottom:8px}
 .slotrow:last-child{margin-bottom:0}
-.slot{flex:1;min-height:66px;border:1px dashed #343434;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;position:relative;user-select:none;-webkit-user-select:none;transition:background .1s}
-.slot.full{border-style:solid;border-color:var(--line);background:var(--panel2)}
+.slot{flex:1;min-height:66px;border:1px solid #262626;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;position:relative;user-select:none;-webkit-user-select:none;transition:background .1s}
+.slot.full{border-color:var(--line);background:var(--panel2)}
 .slot.hover{border-color:var(--acc);background:#152238}
 .lab{font-size:10px;color:var(--mut);letter-spacing:.08em;text-transform:uppercase}
 .slot .lab{font-size:12px;font-weight:700;color:#9a9a9a;letter-spacing:.06em}
@@ -96,7 +96,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v12';
+var APPVER='v13';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
