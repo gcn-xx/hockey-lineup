@@ -103,7 +103,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v16';
+var APPVER='v17';
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -369,8 +369,6 @@ function renderRoster(){
  h+='</div>';
  h+=syncCardHTML(t);
  h+=backupsHTML(t);
- h+='<div class="card"><h3>&#128241; Copy to home-screen app / Safari</h3><div class="frow"><button class="btn acc" data-act="copyT">Copy data</button><button class="btn acc" data-act="pasteT">Paste data</button></div>'+
-  '<p class="hint">iPhone keeps Safari and home-screen app data separate. To move rosters between them: in the app that HAS the data tap Copy data, open the other one, tap Paste data. Also use this to move rosters between devices (send the text via Messages/Notes).</p></div>';
  h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
   '<p class="hint">Saves two files to Files/iCloud: the .json backup (restore via Import) and a readable lineup .txt. Roster &amp; lines live on this device.</p></div>';
  return h;
@@ -597,43 +595,6 @@ function doImport(){
   rd.readAsText(f);
  };
  inp.click();
-}
-function stateText(){return 'LINEY1:'+JSON.stringify(S);}
-function applyStateText(txt){
- try{
-  txt=txt.trim();
-  if(txt.indexOf('LINEY1:')!==0)throw new Error('fmt');
-  var d=JSON.parse(txt.slice(7));
-  applyImport(d,'Data pasted');
- }catch(e){
-  try{
-   var d2=JSON.parse(txt);
-   applyImport(d2,'Data pasted');
-  }catch(e2){toast('Could not read that data');}
- }
-}
-function doCopyState(){
- var txt=stateText(),done=function(){toast('Data copied');};
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,function(){fallbackCopy(txt);});}
- else fallbackCopy(txt);
-}
-function fallbackCopy(txt){
- var ta=document.createElement('textarea');ta.value=txt;
- ta.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
- document.body.appendChild(ta);ta.focus();ta.select();
- var ok=document.execCommand('copy');ta.remove();
- toast(ok?'Data copied':'Copy failed — hold Paste to see raw text');
- if(ok)return;
- window.__lineyRaw=txt;
-}
-function doPasteState(){
- if(navigator.clipboard&&navigator.clipboard.readText){
-  navigator.clipboard.readText().then(function(t){applyStateText(t);},function(){promptPaste();});
- } else promptPaste();
-}
-function promptPaste(){
- var raw=prompt('Paste the copied data here (long-press → Paste):');
- if(raw)applyStateText(raw);
 }
 function applyImport(d,msg){
  if(!d||!Array.isArray(d.teams)||!d.teams.length)throw new Error('bad');
@@ -873,8 +834,6 @@ document.addEventListener('click',function(e){
   }
   else if(act==='export')doExport();
   else if(act==='import')doImport();
-  else if(act==='copyT')doCopyState();
-  else if(act==='pasteT')doPasteState();
   else if(act==='reset')doReset();
   else if(act==='undo')doUndo();
   else if(act==='redo')doRedo();
