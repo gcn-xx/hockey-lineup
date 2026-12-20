@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lineup">
 <meta name="theme-color" content="#0a0a0a">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
@@ -113,7 +113,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v18.9';
+var APPVER='v19.0';
 /* per-device beta switch for the Drills tab (not synced, not in backups) */
 var BETAKEY='hockey_lineup_beta_drills';
 function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}

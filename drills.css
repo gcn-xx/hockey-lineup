@@ -135,3 +135,25 @@ body.edopen{overflow:hidden}
 .plctl .btn{flex:none}
 .edsel .btn.on,.plctl .btn.on{border-color:var(--acc);color:var(--acc)}
 .edsel [data-pc="back"],.edsel [data-pc="fwd"],.plctl [data-pc="back"],.plctl [data-pc="fwd"]{padding:8px 11px;letter-spacing:-3px}
+
+/* v19.0 search & filters */
+.drcard .thumb{position:relative}
+.drstar{position:absolute;top:4px;right:4px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;color:#8a94a2;background:rgba(255,255,255,.85);border-radius:50%;cursor:pointer}
+.drstar.on{color:#e0a100}
+.drcard .meta.used{font-size:11px;margin-top:1px}
+.drfilters{display:flex;gap:6px;margin:-2px 0 8px}
+.drfilters .drsel{flex:1;min-width:0;padding:7px 6px;font-size:14px}
+.drfilters .drsel.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.drcount{font-size:13px;color:var(--mut);margin:0 2px 8px}
+.linkbtn{background:none;border:0;padding:0;color:var(--acc);font:inherit;font-weight:600;cursor:pointer}
+
+/* v19.0 new-practice chooser */
+.prnewrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.prnew{flex:1;min-width:0;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--txt);cursor:pointer}
+.prnew b{display:block;font-size:15px}
+.prnew span{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.prnewrow .rmx{background:none;border:0;color:var(--mut);font-size:16px;padding:8px;cursor:pointer}
+
+/* v19.0 drill video */
+.vidbox{background:#dfe6ee;border-radius:10px;overflow:hidden;display:flex;justify-content:center}
+.vidbox canvas,.vidbox video{display:block;max-width:100%;max-height:58vh;width:auto;height:auto}

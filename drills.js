@@ -426,40 +426,110 @@ function newDrill(){
  var now=Date.now();
  return {id:nid(),name:'New drill',cat:'Other',tags:[],mins:10,desc:'',pts:'',rink:'half',objs:[],createdAt:now,updatedAt:now};
 }
-function touch(d){d.updatedAt=Date.now();save();scheduleSync();}
+function touch(d){d.updatedAt=d.editedAt=Date.now();save();scheduleSync();}
 
-/* ---------- list view ---------- */
-var Q='',CAT='';
-function matches(d){
- if(CAT&&d.cat!==CAT)return false;
- if(!Q)return true;
- var hay=(d.name+' '+(d.tags||[]).join(' ')+' '+d.desc+' '+d.cat).toLowerCase();
- return Q.toLowerCase().split(/\s+/).every(function(w){return hay.indexOf(w)>=0;});
+/* ---------- list view, search & filters (v19.0) ----------
+   Filters: text, category, favourites, "not used lately" (from this team's
+   practices), where the drill came from (yours or a pack), rink, and sort. */
+var Q='',CAT='',F={fav:false,fresh:false,src:'',rink:'',sort:'recent'};
+var SOURCES=[{id:'mine',label:'My drills'},{id:'u15',label:'U15 season pack'},{id:'hb',label:'Half-ice library'},{id:'bk',label:'101 book, part 2'}];
+var LATELY_DAYS=21;
+function srcOf(d){var m=/^(u15|hb|bk)-/.exec(d.id);return m?m[1]:'mine';}
+function isoToday(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+function isoDaysAgo(n){var d=new Date(Date.now()-n*864e5);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+/* drillId -> {n: practices it's in, last: latest dated use up to today} for the current team */
+function usage(){
+ var tid=window.T&&T()?T().id:null,td=isoToday(),u={};
+ (Array.isArray(S.practices)?S.practices:[]).forEach(function(p){
+  if(p.deleted||p.tpl||p.teamId!==tid)return;
+  var ids={};(p.blocks||[]).forEach(function(b){if(b.drillId)ids[b.drillId]=1;(b.stations||[]).forEach(function(s){if(s.drillId)ids[s.drillId]=1;});});
+  Object.keys(ids).forEach(function(id){
+   var x=u[id]||(u[id]={n:0,last:''});x.n++;
+   if(p.date&&p.date<=td&&p.date>x.last)x.last=p.date;
+  });
+ });
+ return u;
 }
+function usedLabel(x){
+ if(!x||!x.n)return 'Not used yet';
+ if(!x.last)return 'Planned';
+ var d=new Date(x.last+'T12:00:00');
+ return 'Used '+d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+}
+function textMatch(d,q){
+ if(!q)return true;
+ var hay=(d.name+' '+(d.tags||[]).join(' ')+' '+d.desc+' '+d.cat+' '+(d.pts||'')).toLowerCase();
+ return q.toLowerCase().split(/\s+/).filter(Boolean).every(function(w){return hay.indexOf(w)>=0;});
+}
+/* shared by the Drills tab and the practice drill picker */
+function filterDrills(o){
+ var u=o.u||usage(),since=isoDaysAgo(LATELY_DAYS);
+ var arr=live().filter(function(d){
+  if(o.cat&&d.cat!==o.cat)return false;
+  if(o.fav&&!d.fav)return false;
+  if(o.fresh){var x=u[d.id];if(x&&x.last&&x.last>=since)return false;}
+  if(o.src&&srcOf(d)!==o.src)return false;
+  if(o.rink&&(d.rink||'half')!==o.rink)return false;
+  return textMatch(d,o.q);
+ });
+ var by={
+  recent:function(a,b){return (b.editedAt||b.updatedAt)-(a.editedAt||a.updatedAt);},
+  az:function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true});},
+  least:function(a,b){var x=u[a.id]||{n:0,last:''},y=u[b.id]||{n:0,last:''};return x.n-y.n||x.last.localeCompare(y.last)||a.name.localeCompare(b.name);},
+  short:function(a,b){return (+a.mins||99)-(+b.mins||99)||a.name.localeCompare(b.name);}
+ }[o.sort||'recent'];
+ arr.sort(by);
+ if(o.favFirst)arr.sort(function(a,b){return (b.fav?1:0)-(a.fav?1:0);});   /* stable: keeps the order within each */
+ return arr;
+}
+function star(d){return '<span class="drstar'+(d.fav?' on':'')+'" data-act="drFav" data-id="'+d.id+'" role="button" aria-label="'+(d.fav?'Remove from':'Add to')+' favourites">'+(d.fav?'&#9733;':'&#9734;')+'</span>';}
+function curFilter(){return {q:Q,cat:CAT,fav:F.fav,fresh:F.fresh,src:F.src,rink:F.rink,sort:F.sort};}
+function filtersOn(){return !!(Q||CAT||F.fav||F.fresh||F.src||F.rink);}
 function listHTML(){
- var arr=live().filter(matches).sort(function(a,b){return b.updatedAt-a.updatedAt;});
- if(!live().length)return '<div class="drempty">No drills yet.<br>Tap <b>New drill</b> to draw your first one.</div>';
- if(!arr.length)return '<div class="drempty">No drills match.</div>';
- return '<div class="drgrid">'+arr.map(function(d){
-  return '<button class="drcard" data-act="drOpen" data-id="'+d.id+'"><span class="thumb">'+drillSVG(d)+'</span>'+
+ var u=usage(),arr=filterDrills(Object.assign(curFilter(),{u:u})),all=live().length;
+ if(!all)return '<div class="drempty">No drills yet.<br>Tap <b>New drill</b> to draw your first one.</div>';
+ var h='<div class="drcount">'+(filtersOn()?arr.length+' of '+all+' drills · <button class="linkbtn" data-act="drClearF">Clear filters</button>':all+' drills')+'</div>';
+ if(!arr.length)return h+'<div class="drempty">No drills match.'+(F.fav?'<br>Tap the &#9734; on a drill to make it a favourite.':'')+'</div>';
+ return h+'<div class="drgrid">'+arr.map(function(d){
+  return '<button class="drcard" data-act="drOpen" data-id="'+d.id+'"><span class="thumb">'+drillSVG(d)+star(d)+'</span>'+
    '<span class="info" style="display:block"><span class="nm">'+esc(d.name)+'</span>'+
-   '<span class="meta" style="display:block">'+esc(d.cat)+(d.mins?' · '+esc(d.mins)+' min':'')+((d.tags||[]).length?' · '+esc(d.tags.join(', ')):'')+'</span></span></button>';
+   '<span class="meta" style="display:block">'+esc(d.cat)+(d.mins?' · '+esc(d.mins)+' min':'')+'</span>'+
+   '<span class="meta used" style="display:block">'+usedLabel(u[d.id])+'</span></span></button>';
  }).join('')+'</div>';
 }
+function selBox(id,cur,opts){
+ return '<select class="inp drsel'+(cur?' on':'')+'" id="'+id+'">'+opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===cur?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select>';
+}
+function filterBarHTML(){
+ var L=live(),srcs={},rinks={};L.forEach(function(d){srcs[srcOf(d)]=1;rinks[d.rink||'half']=1;});
+ var h='<div class="drcats"><button class="btn sm'+(F.fav?' on':'')+'" data-act="drF" data-f="fav">&#9733; Favourites</button>'+
+  '<button class="btn sm'+(F.fresh?' on':'')+'" data-act="drF" data-f="fresh">Not used in '+(LATELY_DAYS/7)+' weeks</button></div>';
+ h+='<div class="drfilters">';
+ if(Object.keys(srcs).length>1)h+=selBox('drSrc',F.src,[['','All sources']].concat(SOURCES.filter(function(s){return srcs[s.id];}).map(function(s){return [s.id,s.label];})));
+ if(Object.keys(rinks).length>1)h+=selBox('drRinkF',F.rink,[['','Any rink']].concat(Object.keys(VIEWS).filter(function(k){return rinks[k];}).map(function(k){return [k,VIEWS[k].label];})));
+ h+=selBox('drSort',F.sort,[['recent','Recent'],['az','A–Z'],['least','Least used'],['short','Shortest']]);
+ return h+'</div>';
+}
+function refreshList(){var el=document.getElementById('drList');if(el)el.innerHTML=listHTML();}
 function renderList(){
  var used={};live().forEach(function(d){used[d.cat]=1;});
  var cats=CATS.filter(function(c){return used[c];});
- var h='<div class="drtop"><input class="inp" id="drSearch" type="search" placeholder="Search drills" value="'+esc(Q)+'" autocomplete="off">'+
+ var h='<div class="drtop"><input class="inp" id="drSearch" type="search" placeholder="Search name, tags, notes" value="'+esc(Q)+'" autocomplete="off">'+
   '<button class="btn acc" data-act="drNew">&#10133; New drill</button></div>';
  if(cats.length>1||CAT)h+='<div class="drcats"><button class="btn sm'+(CAT?'':' on')+'" data-act="drCat" data-cat="">All</button>'+
   cats.map(function(c){return '<button class="btn sm'+(CAT===c?' on':'')+'" data-act="drCat" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('')+'</div>';
+ if(live().length)h+=filterBarHTML();
  h+='<div id="drList">'+listHTML()+'</div>';
  h+=packCard();
  h+=libSyncCard();
  return h;
 }
 document.addEventListener('input',function(e){
- if(e.target&&e.target.id==='drSearch'){Q=e.target.value;var el=document.getElementById('drList');if(el)el.innerHTML=listHTML();}
+ if(e.target&&e.target.id==='drSearch'){Q=e.target.value;refreshList();}
+});
+document.addEventListener('change',function(e){
+ var id=e.target&&e.target.id,k={drSrc:'src',drRinkF:'rink',drSort:'sort'}[id];
+ if(!k)return;F[k]=e.target.value;e.target.classList.toggle('on',!!e.target.value&&k!=='sort');refreshList();
 });
 
 /* ---------- editor ---------- */
@@ -755,6 +825,7 @@ function menuModal(){
   Object.keys(VIEWS).map(function(k){return '<button class="btn sm'+(d.rink===k?' on':'')+'" data-act="drRink" data-v="'+k+'">'+VIEWS[k].label+'</button>';}).join('')+'</div>'+
   '<div class="frow" style="flex-direction:column">'+
   '<button class="btn acc" data-act="drShare" style="width:100%">&#128247; Share / save as image</button>'+
+  (linesOf(d).length?'<button class="btn acc" data-act="drVideo" style="width:100%">&#127916; Share as video</button>':'')+
   '<button class="btn" data-act="drDetailsFromMenu" style="width:100%">&#128221; Details</button>'+
   '<button class="btn" data-act="drDupDrill" style="width:100%">&#128203; Duplicate drill</button>'+
   '<button class="btn" data-act="drClearAll" style="width:100%">Clear drawing</button>'+
@@ -797,6 +868,97 @@ function shareDrill(d){
  };
  img.onerror=function(){toast('Could not render image');};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}
+
+/* ---------- share as video (v19.0) ----------
+   Plays the drill's steps onto a canvas and records it with MediaRecorder
+   (MP4 on iPhone, MP4 or WebM elsewhere). Recording runs in real time, so the
+   app shows the video being made; the share sheet needs a fresh tap after. */
+var VID=null; /* {cancel, url, file} */
+function vidSupported(){return !!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);}
+function vidMime(){
+ var c=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+ for(var i=0;i<c.length;i++)if(!MediaRecorder.isTypeSupported||MediaRecorder.isTypeSupported(c[i]))return c[i];
+ return '';
+}
+function svgImg(svg){
+ return new Promise(function(ok){var im=new Image();im.onload=function(){ok(im);};im.onerror=function(){ok(null);};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});
+}
+function frameSVG(d,inner,w,h){
+ var v=viewOf(d),id='vc'+(++clipN);
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="'+v.x+' '+v.y+' '+v.w+' '+v.h+'" preserveAspectRatio="xMidYMid meet">'+viewClip(id,v)+'<g clip-path="url(#'+id+')">'+inner+'</g></svg>';
+}
+/* what the video shows at time t (seconds): the whole drill, then each step, then a hold on the end */
+var V_INTRO=1.6,V_OUTRO=2,V_SPEED=0.85;
+function vidFrame(d,plan,t){
+ var n=plan.steps.length;
+ if(t<V_INTRO)return {h:drillLayer(d,null),label:n+' step'+(n>1?'s':'')};
+ var at=(t-V_INTRO)*V_SPEED;
+ if(at>=plan.total)return {h:animLayer(d,plan,{k:n,u:0}),label:'Done'};
+ var k=0;for(var i=0;i<n;i++)if(at>=plan.steps[i].t0)k=i;
+ var s=plan.steps[k];
+ return {h:animLayer(d,plan,{k:k,u:Math.max(0,Math.min(1,(at-s.t0)/s.dur))}),label:'Step '+(k+1)+' of '+n};
+}
+function vidLength(plan){return V_INTRO+plan.total/V_SPEED+V_OUTRO;}
+function makeVideo(d){
+ if(!linesOf(d).length){toast('Draw some lines first: the video plays them step by step');return;}
+ if(!vidSupported()){toast('This browser can\'t make videos. Try Share as image instead.');return;}
+ var plan=buildPlan(d),v=viewOf(d),W=720,dh=Math.round(W*v.h/v.w/2)*2,HD=76,H=dh+HD,len=vidLength(plan);
+ openModal('<h3>&#127916; Drill video</h3><div class="hint" id="vidMsg" style="margin:0 2px 8px">Making the video… keep the app open.</div>'+
+  '<div class="vidbox" id="vidBox"></div><div class="prbar" style="margin:8px 0"><div class="prbarfill" id="vidBar" style="width:0%"></div></div>'+
+  '<div class="frow" id="vidBtns"><button class="btn" data-act="drVidCancel" style="flex:1">Cancel</button></div>');
+ var cv=document.createElement('canvas');cv.width=W;cv.height=H;$e('vidBox').appendChild(cv);
+ var ctx=cv.getContext('2d'),FONT='-apple-system,Helvetica,Arial,sans-serif',name=d.name||'Drill';
+ ctx.font='700 30px '+FONT;while(ctx.measureText(name).width>W-210&&name.length>4)name=name.slice(0,-2);if(name!==(d.name||'Drill'))name=name.replace(/\s*$/,'')+'…';
+ function paint(bg,fg,label){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#20262e';ctx.font='700 30px '+FONT;ctx.fillText(name,22,47);
+  ctx.font='600 22px '+FONT;ctx.fillStyle='#c93434';var lw=ctx.measureText(label).width;ctx.fillText(label,W-22-lw,46);
+  if(bg)ctx.drawImage(bg,0,HD,W,dh);if(fg)ctx.drawImage(fg,0,HD,W,dh);
+ }
+ var job=VID={cancel:false,url:null,file:null};
+ svgImg(frameSVG(d,rinkSVG(),W,dh)).then(function(bg){
+  if(!bg)throw new Error('render');
+  return svgImg(frameSVG(d,drillLayer(d,null),W,dh)).then(function(first){paint(bg,first,'');return bg;});
+ }).then(function(bg){
+  var mime=vidMime(),stream=cv.captureStream(30),chunks=[];
+  var rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:{videoBitsPerSecond:2500000});
+  rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
+  var done=new Promise(function(ok){rec.onstop=ok;});
+  rec.start(500);
+  var t0=performance.now();
+  return new Promise(function(ok){
+   (function loop(){
+    if(!$e('vidBox'))job.cancel=true;   /* dialog closed some other way */
+    if(job.cancel){ok();return;}
+    var t=(performance.now()-t0)/1000;
+    var bar=$e('vidBar');if(bar)bar.style.width=Math.min(100,t/len*100)+'%';
+    if(t>=len){ok();return;}
+    var f=vidFrame(d,plan,t);
+    svgImg(frameSVG(d,f.h,W,dh)).then(function(fg){paint(bg,fg,f.label);requestAnimationFrame(loop);});
+   })();
+  }).then(function(){rec.stop();stream.getTracks().forEach(function(x){x.stop();});return done;})
+   .then(function(){
+    if(job.cancel||VID!==job)return;
+    var type=(rec.mimeType||mime||'video/webm').split(';')[0],ext=type.indexOf('mp4')>=0?'mp4':'webm';
+    var blob=new Blob(chunks,{type:type});
+    job.file=new File([blob],'drill-'+(d.name||'drill').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.'+ext,{type:type});
+    job.url=URL.createObjectURL(blob);
+    $e('vidBox').innerHTML='<video src="'+job.url+'" playsinline muted autoplay loop controls></video>';
+    $e('vidBox').firstChild.onerror=function(){var b=$e('vidBox');if(b)b.innerHTML='<div class="hint" style="padding:30px 14px;text-align:center">The preview can\'t play in this browser, but the video is ready to share.</div>';};
+    $e('vidMsg').textContent='Ready: '+Math.round(len)+' seconds, '+(blob.size/1048576).toFixed(1)+' MB.';
+    var b=$e('vidBar');if(b)b.parentNode.style.display='none';
+    $e('vidBtns').innerHTML='<button class="btn acc" data-act="drVidShare" style="flex:1">&#128228; Share video</button><button class="btn" data-act="drVidClose" style="flex:1">Close</button>';
+   });
+ }).catch(function(){if(VID===job){closeVideo();toast('Could not make the video');}});
+}
+function closeVideo(){if(VID){VID.cancel=true;if(VID.url)URL.revokeObjectURL(VID.url);}VID=null;closeModal();}
+function shareVideo(){
+ if(!VID||!VID.file)return;var f=VID.file;
+ if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:f.name}).catch(function(){});return;}
+ var a=document.createElement('a');a.href=VID.url;a.download=f.name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},300);
+ toast('Video saved');
 }
 
 /* ---------- library sync (own code, merged per drill) ---------- */
@@ -949,11 +1111,19 @@ function syncJoin(){
 function handleAct(act,el){
  if(act.indexOf('dr')!==0)return false;
  var o,d;
- if(E&&E.pl&&['drMenu','drShare','drDetails','drDetailsFromMenu','drSaveDetails','drPlay'].indexOf(act)<0)exitPlay();
+ if(E&&E.pl&&['drMenu','drShare','drVideo','drVidShare','drVidCancel','drVidClose','drDetails','drDetailsFromMenu','drSaveDetails','drPlay'].indexOf(act)<0)exitPlay();
  switch(act){
   case 'drNew':d=newDrill();drills().push(d);save();openEditor(d);break;
   case 'drOpen':d=byId(el.dataset.id);if(d)openEditor(d);break;
   case 'drCat':CAT=el.dataset.cat||'';render();break;
+  case 'drF':F[el.dataset.f]=!F[el.dataset.f];render();break;
+  case 'drClearF':Q='';CAT='';F.fav=F.fresh=false;F.src=F.rink='';render();break;
+  case 'drFav':
+   d=byId(el.dataset.id);if(!d)break;
+   if(!d.editedAt)d.editedAt=d.updatedAt||d.createdAt||0;   /* keep its place under "Recent" */
+   d.fav=!d.fav;d.updatedAt=Date.now();save();scheduleSync();   /* not an edit: keeps its place in "Recently edited" */
+   if(el.closest('#drList'))refreshList();else el.outerHTML=star(d);
+   break;
   case 'drClose':closeEditor();break;
   case 'drTool':E.tool=el.dataset.tool;E.sel=null;renderTools();renderLayer();renderSel();break;
   case 'drUndo':if(E.undo.length){E.redo.push(snap());E.d.objs=JSON.parse(E.undo.pop());E.sel=null;changed();}break;
@@ -983,6 +1153,9 @@ function handleAct(act,el){
    touch(d);closeModal();renderTitle();break;
   case 'drRink':setRink(el.dataset.v);renderLayer();closeModal();break;
   case 'drShare':closeModal();shareDrill(E.d);break;
+  case 'drVideo':closeModal();makeVideo(E.d);break;
+  case 'drVidShare':shareVideo();break;
+  case 'drVidCancel':case 'drVidClose':closeVideo();break;
   case 'drDupDrill':
    d=JSON.parse(JSON.stringify(E.d));d.id=nid();d.name=E.d.name+' (copy)';d.createdAt=d.updatedAt=Date.now();
    drills().push(d);save();scheduleSync();closeModal();E=null;openEditor(d);toast('Duplicated');break;
@@ -1027,9 +1200,9 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.9',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v19.0',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
- drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
+ drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,filterDrills:filterDrills,usage:usage,usedLabel:usedLabel,star:star,LATELY_DAYS:LATELY_DAYS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},
- _test:{addPack:addPack,smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player}};
+ _test:{addPack:addPack,smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player,vidFrame:vidFrame,vidLength:vidLength,makeVideo:makeVideo,vid:function(){return VID;}}};
 })();

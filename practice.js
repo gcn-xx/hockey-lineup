@@ -30,7 +30,7 @@ function fmtDate(s){
 }
 function drillOf(id){var d=id?DR.byId(id):null;return d&&!d.deleted?d:null;}
 function blockTitle(b){
- if(b.k==='drill'){var d=drillOf(b.drillId);return d?d.name:(b.drillId?'Drill deleted':'Choose a drill');}
+ if(b.k==='drill'){var d=drillOf(b.drillId);return d?d.name:(b.drillId?'Drill deleted':b.hint?b.hint+' — choose a drill':'Choose a drill');}
  if(b.k==='stations')return b.title||'Stations';
  return b.title||'Note';
 }
@@ -64,6 +64,7 @@ function renderEdit(){
  var p=cur();if(!p){P.view='list';return renderList();}
  var tot=total(p),ice=+p.ice||0,pct=ice?Math.min(100,tot/ice*100):0,over=ice&&tot>ice,rg=ranges(p);
  var h='<div class="toolbar"><button class="btn sm" data-act="prBack">&#8249; Practices</button><span style="flex:1"></span>'+
+  '<button class="btn sm" data-act="prPDF"'+((p.blocks||[]).length?'':' disabled')+'>&#128196; Sheet</button>'+
   '<button class="btn sm acc" data-act="prRink"'+((p.blocks||[]).length?'':' disabled')+'>&#9654; Rink mode</button>'+
   '<button class="btn sm" data-act="prMenu">&#8943;</button></div>';
  h+='<div class="card"><div class="frow"><input class="inp" data-pf="title" value="'+esc(p.title||'')+'" placeholder="Practice title" style="flex:1;font-weight:600"></div>'+
@@ -149,29 +150,36 @@ function softRefreshBar(p){
 }
 
 /* ---------- drill picker ---------- */
-var pickQ='';
+/* favourites first, then A–Z; same filters as the Drills tab (v19.0) */
+var PK={q:'',cat:'',fav:false,fresh:false};
 function pickerRows(){
- var q=pickQ.toLowerCase().split(/\s+/).filter(Boolean);
- var arr=DR.live().filter(function(d){
-  if(!q.length)return true;
-  var hay=(d.name+' '+(d.tags||[]).join(' ')+' '+d.cat+' '+d.desc).toLowerCase();
-  return q.every(function(w){return hay.indexOf(w)>=0;});
- }).sort(function(a,b){return a.name.localeCompare(b.name);});
  if(!DR.live().length)return '<div class="hint">No drills yet. Draw some in the Drills tab first.</div>';
+ var u=DR.usage(),arr=DR.filterDrills({q:PK.q,cat:PK.cat,fav:PK.fav,fresh:PK.fresh,sort:'az',favFirst:true,u:u});
  if(!arr.length)return '<div class="hint">No drills match.</div>';
- return arr.map(function(d){
+ return arr.slice(0,150).map(function(d){
   return '<button class="prpick" data-act="prPicked" data-did="'+d.id+'"><span class="pt">'+DR.drillSVG(d)+'</span>'+
-   '<span class="pi"><b>'+esc(d.name)+'</b><span>'+esc(d.cat)+(d.mins?' · '+d.mins+' min':'')+'</span></span></button>';
- }).join('');
+   '<span class="pi"><b>'+(d.fav?'<span style="color:#e0a100">&#9733;</span> ':'')+esc(d.name)+'</b><span>'+esc(d.cat)+(d.mins?' · '+d.mins+' min':'')+' · '+esc(DR.usedLabel(u[d.id]))+'</span></span></button>';
+ }).join('')+(arr.length>150?'<div class="hint">Showing 150 of '+arr.length+'. Search to narrow it down.</div>':'');
+}
+function pickerChips(){
+ return '<button class="btn sm'+(PK.fav?' on':'')+'" data-act="prPkF" data-f="fav">&#9733; Favourites</button>'+
+  '<button class="btn sm'+(PK.fresh?' on':'')+'" data-act="prPkF" data-f="fresh">Not used in '+(DR.LATELY_DAYS/7)+' weeks</button>';
 }
 function pickerModal(){
- pickQ='';
- openModal('<h3>Choose a drill</h3><div class="frow"><input class="inp" id="prPickQ" type="search" placeholder="Search drills" style="flex:1" autocomplete="off"></div>'+
+ PK.q='';
+ var used={};DR.live().forEach(function(d){used[d.cat]=1;});
+ openModal('<h3>Choose a drill</h3><div class="frow"><input class="inp" id="prPickQ" type="search" placeholder="Search drills" style="flex:1" autocomplete="off">'+
+  '<select class="inp" id="prPickCat" style="flex:none;max-width:42%"><option value="">All types</option>'+DR.CATS.filter(function(c){return used[c];}).map(function(c){return '<option'+(PK.cat===c?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select></div>'+
+  '<div class="drcats" id="prPickChips">'+pickerChips()+'</div>'+
   '<div id="prPickList" class="prpicklist">'+pickerRows()+'</div>'+
   '<div class="frow" style="margin-top:10px"><button class="btn" data-act="prPickCancel" style="flex:1">Cancel</button></div>');
 }
+function refreshPicker(){var l=$p('prPickList');if(l)l.innerHTML=pickerRows();var c=$p('prPickChips');if(c)c.innerHTML=pickerChips();}
 document.addEventListener('input',function(e){
- if(e.target&&e.target.id==='prPickQ'){pickQ=e.target.value;var l=$p('prPickList');if(l)l.innerHTML=pickerRows();}
+ if(e.target&&e.target.id==='prPickQ'){PK.q=e.target.value;refreshPicker();}
+});
+document.addEventListener('change',function(e){
+ if(e.target&&e.target.id==='prPickCat'){PK.cat=e.target.value;refreshPicker();}
 });
 
 /* ---------- rink mode ---------- */
@@ -274,7 +282,7 @@ function loadImg(svg){
   im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
  });
 }
-function makePDF(p){
+function makePDF(p,kind){
  toast('Making PDF…');
  var ids={};
  p.blocks.forEach(function(b){if(b.k==='drill'&&drillOf(b.drillId))ids[b.drillId]=1;(b.stations||[]).forEach(function(s){if(drillOf(s.drillId))ids[s.drillId]=1;});});
@@ -282,9 +290,9 @@ function makePDF(p){
  Promise.all(keys.map(function(id){
   return loadImg(DR.drillSVG(drillOf(id),' width="900" height="1000"')).then(function(im){imgs[id]=im;});
  })).then(function(){
-  var pages=layoutPages(p,imgs);
+  var pages=kind==='card'?layoutCard(p,imgs):layoutPages(p,imgs);
   var blob=pdfFromJpegs(pages.map(function(c){return c.toDataURL('image/jpeg',0.86);}),pages[0].width,pages[0].height);
-  var fname='practice-'+(p.date||'plan')+'-'+(T().name||'team').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.pdf';
+  var fname=(kind==='card'?'rink-card-':'practice-')+(p.date||'plan')+'-'+(T().name||'team').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.pdf';
   var file=new File([blob],fname,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:p.title||'Practice'}).catch(function(){});return;}
   var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fname;
@@ -359,6 +367,81 @@ function layoutPages(p,imgs){
  });
  return pages;
 }
+/* One-page rink card (v19.0): every block as a row with its time, a small
+   diagram and the first coaching points, scaled to fit one Letter page. Falls
+   onto a second page only when rows would get too small to read. */
+function layoutCard(p,imgs){
+ var W=1275,H=1650,M=60,CW=W-M*2,FONT='-apple-system,Helvetica,Arial,sans-serif';
+ var F={t:'700 38px '+FONT,s:'500 21px '+FONT,tm:'700 26px '+FONT,mn:'500 18px '+FONT,bt:'700 23px '+FONT,b:'400 19px '+FONT,sm:'600 16px '+FONT,ft:'400 15px '+FONT};
+ var mctx=document.createElement('canvas').getContext('2d'),pages=[],ctx,y,LH=25,TC=118;
+ function newPage(){var c=document.createElement('canvas');c.width=W;c.height=H;ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);pages.push(c);y=M;}
+ function text(s,font,color,x,yy){ctx.font=font;ctx.fillStyle=color;ctx.fillText(s,x,yy);}
+ function wrap(s,font,w){return s?String(s).split('\n').reduce(function(a,ln){return ln.trim()?a.concat(wrapLines(mctx,ln.trim(),font,w)):a;},[]):[];}
+ function fit(arr,n){if(arr.length<=n)return arr;var a=arr.slice(0,Math.max(0,n));if(a.length){var l=a[a.length-1];a[a.length-1]=l.replace(/\s*\S*$/,'')+' …';}return a;}
+ function ptsOf(d){return d&&d.pts?d.pts.split('\n').map(function(s){return s.trim();}).filter(Boolean):[];}
+ newPage();
+ var tot=total(p),rg=ranges(p),blocks=p.blocks||[];
+ text(p.title||'Practice',F.t,'#20262e',M,y+36);y+=50;
+ text(T().name+' · '+fmtDate(p.date)+(p.time?' · '+p.time:'')+' · '+tot+(p.ice?' of '+p.ice:'')+' min',F.s,'#5a6470',M,y+22);y+=34;
+ fit(wrap(p.notes,F.b,CW),2).forEach(function(l){text(l,F.b,'#20262e',M,y+20);y+=LH;});
+ y+=8;ctx.fillStyle='#20262e';ctx.fillRect(M,y,CW,3);y+=10;
+ /* note rows are one line; drill and station rows share what's left (5.5 px of rule/gap per row) */
+ var NOTE_H=58,nNote=blocks.filter(function(b){return b.k==='note';}).length,nBig=blocks.length-nNote;
+ var avail=H-y-M-26-blocks.length*5.5-nNote*NOTE_H,rowH=nBig?Math.floor(Math.max(170,Math.min(300,avail/nBig))):0;
+ blocks.forEach(function(b,i){
+  var h=b.k==='note'?NOTE_H:rowH,x0=M+TC,tw;
+  if(y+h>H-M-26){newPage();}
+  /* time column */
+  text(rg[i][0]+'–'+rg[i][1],F.tm,'#c93434',M,y+30);
+  text((+b.mins||0)+' min',F.mn,'#5a6470',M,y+54);
+  if(b.k==='drill'){
+   var d=drillOf(b.drillId),ih=h-16,iw=d?ih/viewAspect(d):0;
+   if(d&&imgs[d.id]){ctx.drawImage(imgs[d.id],x0,y+8,iw,ih);ctx.strokeStyle='#d3dbe5';ctx.lineWidth=2;ctx.strokeRect(x0,y+8,iw,ih);}
+   var tx=x0+(d?iw+20:0);tw=W-M-tx;
+   var tl=fit(wrap(blockTitle(b),F.bt,tw),2),ty=y+8;
+   tl.forEach(function(l){text(l,F.bt,'#20262e',tx,ty+22);ty+=29;});
+   if(d){text(d.cat+(d.tags&&d.tags.length?' · '+d.tags.slice(0,3).join(', '):''),F.sm,'#5a6470',tx,ty+16);ty+=26;}
+   var body=[],room=Math.floor((y+h-6-ty)/LH);
+   var pts=ptsOf(d);
+   if(pts.length)pts.forEach(function(x){body=body.concat(wrapLines(mctx,'• '+x,F.b,tw));});
+   else if(d&&d.desc)body=wrap(d.desc,F.b,tw);
+   var nl=b.notes?wrap('Note: '+b.notes,F.b,tw):[];
+   /* practice notes get up to 2 lines; coaching points fill the rest */
+   var nRoom=Math.min(nl.length,2,Math.max(0,room));
+   body=fit(body,room-nRoom).concat(fit(nl,nRoom));
+   body.forEach(function(l){text(l,/^Note:/.test(l)?'italic '+F.b:F.b,'#20262e',tx,ty+19);ty+=LH;});
+  }else if(b.k==='stations'){
+   var st=b.stations||[],n=Math.max(1,st.length),gap=16,sw=(W-M-x0-gap*(n-1))/n;
+   text(blockTitle(b)+(st.length>1?'  ·  rotate every '+(Math.round((+b.mins||0)/st.length*10)/10)+' min':''),F.bt,'#20262e',x0,y+30);
+   var dy=y+44,dh=h-44-34;
+   st.forEach(function(s,j){
+    var d2=drillOf(s.drillId),x=x0+j*(sw+gap);
+    if(d2&&imgs[d2.id]){var a=viewAspect(d2),iw2=Math.min(sw,dh/a),ih2=iw2*a;ctx.drawImage(imgs[d2.id],x+(sw-iw2)/2,dy,iw2,ih2);}
+    ctx.strokeStyle='#d3dbe5';ctx.lineWidth=2;ctx.strokeRect(x,dy,sw,dh);
+    var cap=fit(wrapLines(mctx,(j+1)+'. '+(d2?d2.name:'No drill')+(s.notes?' — '+s.notes:''),F.sm,sw),1)[0]||'';
+    text(cap,F.sm,'#20262e',x,dy+dh+22);
+   });
+  }else{
+   tw=W-M-x0;
+   text(blockTitle(b),F.bt,'#20262e',x0,y+30);
+   ctx.font=F.bt;var w0=ctx.measureText(blockTitle(b)).width+16;
+   var nl2=fit(wrap(b.notes,F.b,tw-w0),1);if(nl2.length)text(nl2[0],F.b,'#5a6470',x0+w0,y+30);
+  }
+  y+=h;ctx.fillStyle='#d3dbe5';ctx.fillRect(M,y,CW,1.5);y+=4;   /* = 5.5 above */
+ });
+ pages.forEach(function(c,i){
+  var cx=c.getContext('2d');cx.font=F.ft;cx.fillStyle='#8a94a2';
+  cx.fillText((p.title||'Practice')+' · rink card'+(pages.length>1?' · page '+(i+1)+' of '+pages.length:''),M,H-M/2);
+ });
+ return pages;
+}
+function pdfModal(){
+ openModal('<h3>&#128196; Practice sheet</h3>'+
+  '<div class="prnewrow"><button class="prnew" data-act="prPDFCard"><b>One-page rink card</b><span>Every block on one page with times, small diagrams and key points. For the clipboard or bench.</span></button></div>'+
+  '<div class="prnewrow"><button class="prnew" data-act="prPDFFull"><b>Full plan</b><span>Large diagrams with full descriptions and coaching points, over several pages. For coaches to read ahead.</span></button></div>'+
+  '<div class="hint" style="margin:2px 2px 8px">Opens the share sheet: choose Print, Save to Files, or send it.</div>'+
+  '<div class="frow"><button class="btn" data-act="closeModal" style="flex:1">Cancel</button></div>');
+}
 function pdfFromJpegs(urls,pw,ph){
  /* one full-page JPEG per page, US Letter 612x792 pt */
  var enc=new TextEncoder(),parts=[],len=0,offs=[];
@@ -384,6 +467,51 @@ function pdfFromJpegs(urls,pw,ph){
  return new Blob(parts,{type:'application/pdf'});
 }
 
+/* ---------- copies & templates (v19.0) ----------
+   A saved template is a practice with tpl:true and no team, so it syncs with
+   the drill library like any plan. Built-in templates are just block shapes:
+   drill blocks carry a hint ("Battle drill") until a drill is chosen. */
+function nb(k,mins,title,extra){var b={id:'',k:k,mins:mins,notes:''};if(k==='drill')b.hint=title;else b.title=title;
+ if(extra)Object.keys(extra).forEach(function(x){b[x]=extra[x];});return b;}
+function stn(n){var a=[];for(var i=0;i<n;i++)a.push({drillId:null,notes:'Group '+'ABCD'[i]});return a;}
+var BUILTIN=[
+ {id:'b-stations55',title:'Half-ice stations',ice:55,blocks:[
+  nb('note',5,'Warm-up',{notes:'Laps, edges, stretch'}),nb('drill',8,'Skating or puck-handling drill'),
+  nb('stations',21,'Skill stations',{stations:stn(3)}),nb('note',2,'Water'),
+  nb('drill',9,'Battle drill (1-on-1, 2-on-1)'),nb('drill',8,'Small-area game'),nb('note',2,'Wrap-up',{notes:'Cool-down lap; one thing we did well'})]},
+ {id:'b-skills60',title:'Skills then compete',ice:60,blocks:[
+  nb('note',6,'Warm-up',{notes:'Laps, edges, stretch'}),nb('drill',10,'Passing drill'),nb('drill',10,'Shooting drill'),
+  nb('note',2,'Water'),nb('drill',12,'Battle drill'),nb('drill',15,'Small-area game'),nb('note',5,'Wrap-up')]},
+ {id:'b-pregame45',title:'Pre-game skate',ice:45,blocks:[
+  nb('note',5,'Warm-up',{notes:'Easy laps and stretch'}),nb('drill',10,'Passing and timing'),nb('drill',10,'Shooting / goalie warm-up'),
+  nb('drill',12,'Breakout or system'),nb('drill',6,'Game situations'),nb('note',2,'Wrap-up',{notes:'Game plan reminders'})]}
+];
+function savedTpls(){return practices().filter(function(p){return p.tpl&&!p.deleted;}).sort(function(a,b){return (a.title||'').localeCompare(b.title||'');});}
+function addDays(s,n){var d=new Date((s||today())+'T12:00:00');d.setDate(d.getDate()+n);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
+/* copy a plan or template into a new practice for the current team */
+function practiceFrom(src,o){
+ o=o||{};var c=JSON.parse(JSON.stringify(src)),now=Date.now();
+ c.id=nid();c.teamId=T().id;delete c.tpl;delete c.deleted;
+ c.title=o.title||src.title||'Practice';c.date=o.date!==undefined?o.date:today();c.time=o.time!==undefined?o.time:(src.time||'');
+ c.ice=src.ice||60;c.notes=src.notes||'';c.createdAt=c.updatedAt=now;
+ c.blocks=(c.blocks||[]).map(function(b){b.id=nid();return b;});
+ practices().push(c);touchP(c,true);return c;
+}
+function newModal(){
+ var recent=teamPractices().filter(function(p){return (p.blocks||[]).length;}).sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||b.createdAt-a.createdAt;}).slice(0,5);
+ var row=function(act,attr,title,meta,x){return '<div class="prnewrow"><button class="prnew" data-act="'+act+'" '+attr+'><b>'+esc(title)+'</b><span>'+esc(meta)+'</span></button>'+(x||'')+'</div>';};
+ var meta=function(p){return total(p)+' min · '+(p.blocks||[]).length+' blocks';};
+ var h='<h3>&#10133; New practice</h3>'+row('prFromBlank','','Blank practice','Start from scratch');
+ if(recent.length)h+='<label class="fl">Copy a recent practice</label>'+recent.map(function(p){return row('prFrom','data-id="'+p.id+'"',p.title||'Practice',fmtDate(p.date)+' · '+meta(p));}).join('');
+ var st=savedTpls();
+ h+='<label class="fl">Templates</label>'+st.map(function(p){return row('prFrom','data-id="'+p.id+'"',p.title||'Template','Your template · '+meta(p),'<button class="rmx" data-act="prTplDel" data-id="'+p.id+'" aria-label="Delete template">&#10005;</button>');}).join('')+
+  BUILTIN.map(function(p){return row('prFrom','data-b="'+p.id+'"',p.title,meta(p)+' · drills to choose');}).join('');
+ if(!st.length)h+='<div class="hint" style="margin:4px 2px 0">Save any practice as a template from its &#8943; menu.</div>';
+ h+='<div class="frow" style="margin-top:10px"><button class="btn" data-act="closeModal" style="flex:1">Cancel</button></div>';
+ openModal(h);
+}
+function openPlan(p){P.view='edit';P.id=p.id;closeModal();rerender();window.scrollTo(0,0);}
+
 /* ---------- actions ---------- */
 function newBlock(k){
  var b={id:nid(),k:k,mins:k==='note'?2:10,notes:''};
@@ -393,8 +521,10 @@ function newBlock(k){
 }
 function menuModal(){
  openModal('<h3>&#8943; Practice</h3><div class="frow" style="flex-direction:column">'+
-  '<button class="btn acc" data-act="prPDF" style="width:100%">&#128196; Share / save as PDF</button>'+
-  '<button class="btn" data-act="prDup" style="width:100%">&#128203; Duplicate practice</button>'+
+  '<button class="btn acc" data-act="prPDF" style="width:100%">&#128196; Practice sheet (PDF)</button>'+
+  '<button class="btn" data-act="prNextWeek" style="width:100%">&#128197; Copy to next week</button>'+
+  '<button class="btn" data-act="prDup" style="width:100%">&#128203; Copy for today</button>'+
+  '<button class="btn" data-act="prSaveTpl" style="width:100%">&#11088; Save as template</button>'+
   '<button class="btn danger" data-act="prDel" style="width:100%">&#128465;&#65039; Delete practice</button></div>'+
   '<div class="frow" style="margin-top:6px"><button class="btn" data-act="closeModal">Close</button></div>');
 }
@@ -403,10 +533,27 @@ function handleAct(act,el){
  if(act.indexOf('pr')!==0)return false;
  var p=cur(),b,i;
  switch(act){
-  case 'prNew':
+  case 'prNew':newModal();break;
+  case 'prFromBlank':
    var last=teamPractices().sort(function(a,c){return c.createdAt-a.createdAt;})[0];
    var np={id:nid(),teamId:T().id,title:'Practice',date:today(),time:'',ice:last?last.ice:60,notes:'',blocks:[],createdAt:Date.now(),updatedAt:Date.now()};
-   practices().push(np);touchP(np,true);P.view='edit';P.id=np.id;rerender();window.scrollTo(0,0);break;
+   practices().push(np);touchP(np,true);openPlan(np);break;
+  case 'prFrom':
+   var src=el.dataset.b?BUILTIN.filter(function(x){return x.id===el.dataset.b;})[0]:byId(el.dataset.id);if(!src)break;
+   var fromTpl=!!(el.dataset.b||src.tpl);
+   openPlan(practiceFrom(src,{title:fromTpl?'Practice':src.title,time:fromTpl?'':undefined}));
+   toast(fromTpl?'Started from "'+src.title+'"':'Copied "'+(src.title||'Practice')+'"');break;
+  case 'prTplDel':
+   var tp=byId(el.dataset.id);if(!tp||!confirm('Delete the template "'+(tp.title||'Template')+'"? Practices made from it stay.'))break;
+   var now2=Date.now();S.practices=practices().map(function(x){return x.id===tp.id?{id:tp.id,deleted:true,updatedAt:now2}:x;});
+   save();DR.scheduleSync();newModal();break;
+  case 'prNextWeek':
+   if(!p)break;var nw=practiceFrom(p,{date:addDays(p.date,7)});openPlan(nw);toast('Copied to '+fmtDate(nw.date));break;
+  case 'prSaveTpl':
+   if(!p)break;var nm=prompt('Template name',(p.title||'Practice')+' template');if(nm===null)break;
+   var tpl=JSON.parse(JSON.stringify(p));tpl.id=nid();tpl.tpl=true;tpl.teamId=null;tpl.date='';tpl.time='';tpl.title=nm.trim()||'Template';
+   tpl.blocks.forEach(function(x){x.id=nid();});tpl.createdAt=tpl.updatedAt=Date.now();
+   practices().push(tpl);touchP(tpl,true);closeModal();toast('Saved template "'+tpl.title+'"');break;
   case 'prOpen':P.view='edit';P.id=el.dataset.id;rerender();window.scrollTo(0,0);break;
   case 'prBack':P.view='list';P.id=null;rerender();break;
   case 'prAdd':
@@ -431,6 +578,7 @@ function handleAct(act,el){
    if(P.pick.j===null){b.drillId=el.dataset.did;if(P.pick.fresh&&dd&&dd.mins)b.mins=dd.mins;}
    else if(b.stations[P.pick.j])b.stations[P.pick.j].drillId=el.dataset.did;
    P.pick=null;touchP(p,true);closeModal();rerender();break;
+  case 'prPkF':PK[el.dataset.f]=!PK[el.dataset.f];refreshPicker();break;
   case 'prPickCancel':
    if(p&&P.pick&&P.pick.fresh){b=blockById(p,P.pick.bid);if(b&&!b.drillId){p.blocks=p.blocks.filter(function(x){return x!==b;});touchP(p,true);}}
    P.pick=null;closeModal();rerender();break;
@@ -438,10 +586,11 @@ function handleAct(act,el){
   case 'prAddSt':if(!p)break;b=blockById(p,el.dataset.bid);if(b&&b.stations.length<4){b.stations.push({drillId:null,notes:''});touchP(p,true);rerender();}break;
   case 'prRmSt':if(!p)break;b=blockById(p,el.dataset.bid);if(b){b.stations.splice(+el.dataset.j,1);touchP(p,true);rerender();}break;
   case 'prMenu':menuModal();break;
-  case 'prPDF':closeModal();if(p)makePDF(p);break;
+  case 'prPDF':if(p)pdfModal();break;
+  case 'prPDFCard':closeModal();if(p)makePDF(p,'card');break;
+  case 'prPDFFull':closeModal();if(p)makePDF(p,'full');break;
   case 'prDup':
-   if(!p)break;var c=JSON.parse(JSON.stringify(p));c.id=nid();c.title=(p.title||'Practice')+' (copy)';c.date=today();c.createdAt=c.updatedAt=Date.now();
-   c.blocks.forEach(function(x){x.id=nid();});practices().push(c);touchP(c,true);P.id=c.id;closeModal();rerender();window.scrollTo(0,0);toast('Duplicated');break;
+   if(!p)break;openPlan(practiceFrom(p,{title:(p.title||'Practice')+' (copy)'}));toast('Copied for today');break;
   case 'prDel':
    closeModal();if(!p)break;
    if(!confirm('Delete "'+(p.title||'Practice')+'"? This can\'t be undone.'))break;
@@ -471,5 +620,5 @@ function busy(){
  return !!(a&&a.dataset&&(a.dataset.pf||a.dataset.bf||a.dataset.sf));
 }
 window.PR={render:renderTab,handleAct:handleAct,busy:busy,onRemoteChange:function(){},
- onTeamChange:function(){P.view='list';P.id=null;},_test:{layoutPages:layoutPages,pdfFromJpegs:pdfFromJpegs,ranges:ranges}};
+ onTeamChange:function(){P.view='list';P.id=null;},_test:{layoutPages:layoutPages,layoutCard:layoutCard,practiceFrom:practiceFrom,BUILTIN:BUILTIN,pdfFromJpegs:pdfFromJpegs,ranges:ranges}};
 })();
