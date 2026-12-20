@@ -850,7 +850,8 @@ function refreshIfList(){if(typeof tab!=='undefined'&&(tab==='drills'||tab==='pr
    Adding a pack skips anything already in the library, so tapping it again only
    brings back items that were deleted. Practices go to the selected team. */
 var PACKS=[{id:'u15',file:'pack-u15.js',name:'U15 half-ice season',blurb:'14 station drills from your Weeks 1–4 and 9–11 plans, with coaching points and steps that play, plus the 7 weekly 55-minute practices.'},
- {id:'hb',file:'pack-library.js',name:'Half-ice drill library',blurb:'23 more half-ice drills: 1-on-1s and 2-on-1s, breakouts, passing, shooting, races and warm-ups, redrawn from the 101 Half-Ice Drills book and your 55-minute U15 plan. Drills only.'}];
+ {id:'hb',file:'pack-library.js',name:'Half-ice drill library',blurb:'23 more half-ice drills: 1-on-1s and 2-on-1s, breakouts, passing, shooting, races and warm-ups, redrawn from the 101 Half-Ice Drills book and your 55-minute U15 plan. Drills only.'},
+ {id:'bk',file:'pack-book.js',name:'101 Half-Ice Drills, part 2',blurb:'83 more drills, the rest of the 101 Half-Ice Drills book, redrawn: races, 1-on-1s, 2-on-1s and 3-on-1s, cycling and passing patterns, shooting series, skating, stickhandling and half-ice games. Drills only.'}];
 function packHas(pk){
  return (S.drills||[]).filter(function(d){return !d.deleted&&d.id.indexOf(pk.id+'-')===0;}).length;
 }
@@ -1003,7 +1004,7 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.7',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.8',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},

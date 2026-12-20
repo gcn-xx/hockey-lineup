@@ -21,3 +21,6 @@
 
 /pack-library.js
   Cache-Control: no-cache
+
+/pack-book.js
+  Cache-Control: no-cache
