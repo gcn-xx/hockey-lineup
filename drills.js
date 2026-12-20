@@ -454,6 +454,7 @@ function renderList(){
  if(cats.length>1||CAT)h+='<div class="drcats"><button class="btn sm'+(CAT?'':' on')+'" data-act="drCat" data-cat="">All</button>'+
   cats.map(function(c){return '<button class="btn sm'+(CAT===c?' on':'')+'" data-act="drCat" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('')+'</div>';
  h+='<div id="drList">'+listHTML()+'</div>';
+ h+=packCard();
  h+=libSyncCard();
  return h;
 }
@@ -844,6 +845,47 @@ function sync(manual,retry){
   .catch(function(){syncing=false;if(manual)toast('Sync failed — offline?');});
 }
 function refreshIfList(){if(typeof tab!=='undefined'&&(tab==='drills'||tab==='practice')&&!E&&!(window.PR&&PR.busy()))render();}
+/* ---------- drill packs (v18.6) ----------
+   A pack is a script that sets window.DRILL_PACKS[id] = {name, drills, practices}.
+   Adding a pack skips anything already in the library, so tapping it again only
+   brings back items that were deleted. Practices go to the selected team. */
+var PACKS=[{id:'u15',file:'pack-u15.js',name:'U15 half-ice season',blurb:'14 station drills from your Weeks 1–4 and 9–11 plans, with coaching points and steps that play, plus the 7 weekly 55-minute practices.'}];
+function packHas(pk){
+ return (S.drills||[]).filter(function(d){return !d.deleted&&d.id.indexOf(pk.id+'-')===0;}).length;
+}
+function packCard(){
+ return PACKS.map(function(pk){
+  var n=packHas(pk);
+  return '<div class="card" style="margin-top:14px"><h3>&#128230; '+esc(pk.name)+'</h3>'+
+   '<p class="hint" style="margin:0 0 10px">'+esc(pk.blurb)+(n?' <b style="color:var(--txt)">'+n+' of these drills are in your library.</b>':'')+'</p>'+
+   '<button class="btn'+(n?'':' acc')+'" data-act="drPack" data-id="'+pk.id+'" style="width:100%">'+(n?'Add missing items':'Add to my drills &amp; practices')+'</button></div>';
+ }).join('');
+}
+function loadPack(pk,cb){
+ if(window.DRILL_PACKS&&window.DRILL_PACKS[pk.id])return cb(window.DRILL_PACKS[pk.id]);
+ var s=document.createElement('script');s.src=pk.file;
+ s.onload=function(){cb(window.DRILL_PACKS&&window.DRILL_PACKS[pk.id]);};
+ s.onerror=function(){cb(null);};
+ document.head.appendChild(s);
+}
+function addPack(pack,team){
+ var now=Date.now(),nd=0,np=0;
+ S.drills=S.drills||[];S.practices=S.practices||[];
+ function put(list,item){
+  var i=list.findIndex(function(x){return x.id===item.id;});
+  if(i>=0&&!list[i].deleted)return false;
+  item.createdAt=item.updatedAt=now;
+  if(i>=0)list[i]=item;else list.push(item);
+  return true;
+ }
+ pack.drills.forEach(function(d){if(put(S.drills,JSON.parse(JSON.stringify(d))))nd++;});
+ if(team)pack.practices.forEach(function(p){
+  var c=JSON.parse(JSON.stringify(p));c.id=p.key+'-'+team.id;delete c.key;
+  c.teamId=team.id;c.date='';c.time='';
+  if(put(S.practices,c))np++;
+ });
+ return {drills:nd,practices:np};
+}
 function libSyncCard(){
  var L=lib();
  if(!L.code)return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill &amp; practice sync</h3>'+
@@ -894,6 +936,16 @@ function handleAct(act,el){
   case 'drFit':E.view={x:E.base.x,y:E.base.y,w:E.base.w,h:E.base.h};applyView();break;
   case 'drDetails':case 'drDetailsFromMenu':detailsModal();break;
   case 'drMenu':menuModal();break;
+  case 'drPack':
+   var pk=PACKS.filter(function(x){return x.id===el.dataset.id;})[0];if(!pk)break;
+   el.disabled=true;el.textContent='Adding…';
+   loadPack(pk,function(pack){
+    if(!pack){toast('Couldn\'t load the pack. Check your connection and try again.');el.disabled=false;el.textContent='Try again';return;}
+    var t=window.T?T():null,r=addPack(pack,t);
+    save();scheduleSync();if(window.render)render();
+    toast(r.drills||r.practices?'Added '+r.drills+' drill'+(r.drills===1?'':'s')+' and '+r.practices+' practice'+(r.practices===1?'':'s')+(t&&r.practices?' for '+t.name:''):'Everything in this pack is already here');
+   });
+   break;
   case 'drPlay':if(E.pl)exitPlay();else startPlay();break;
   case 'drStep':
    o=selObj();if(!o||o.t!=='l')break;
@@ -950,9 +1002,9 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.5',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.6',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},
- _test:{smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player}};
+ _test:{addPack:addPack,smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player}};
 })();
