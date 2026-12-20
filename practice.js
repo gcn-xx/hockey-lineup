@@ -185,7 +185,7 @@ function openRink(p){
 }
 function closeRink(){
  if(!R)return;
- clearInterval(R.timer);releaseLock();R=null;
+ clearInterval(R.timer);releaseLock();if(R.player)R.player.stop();R=null;
  var el=$p('rinkmode');if(el){el.classList.add('hidden');el.innerHTML='';}
  document.body.classList.remove('edopen');
  render();
@@ -198,7 +198,7 @@ function drawRink(){
  h+='<div class="rmbody"><div class="rmh">'+esc(blockTitle(b))+'</div>';
  if(b.k==='drill'){
   var d=drillOf(b.drillId);
-  if(d)h+='<div class="rmdiag">'+DR.drillSVG(d)+'</div>';
+  if(d)h+='<div class="rmdiag" id="rmDiag"></div>';
   h+=rinkText(d,b);
  }else if(b.k==='stations'){
   var st=b.stations||[];
@@ -217,6 +217,8 @@ function drawRink(){
   '<button class="btn" data-act="prRinkGo" data-d="1"'+(nx?'':' disabled')+'>&#9654;</button></div>'+
   '<div class="rmnext">'+(nx?'Next: '+esc(blockTitle(nx))+' ('+(+nx.mins||0)+' min)':'Last block')+'</div></div>';
  $p('rinkmode').innerHTML=h;
+ if(R.player)R.player.stop();R.player=null;
+ var dg=$p('rmDiag');if(dg&&b.k==='drill')R.player=DR.mountPlayer(dg,drillOf(b.drillId));
 }
 function rinkText(d,b){
  var h='';
@@ -450,7 +452,8 @@ function handleAct(act,el){
    if(!R)break;
    if(R.running){R.left=curLeft();R.running=false;releaseLock();}
    else{if(R.left<=0)R.left=60;R.endAt=Date.now()+R.left*1000;R.running=true;requestLock();beep(0);}
-   drawRink();break;
+   /* update just the button so a drill animation that's playing isn't restarted */
+   $p('rmPlay').innerHTML=R.running?'&#10074;&#10074; Pause':'&#9654; Start';tickRink();break;
   case 'prRinkAdd':
    if(!R)break;
    if(R.running)R.endAt=Math.max(R.endAt,Date.now())+60000;else R.left=Math.max(0,R.left)+60;

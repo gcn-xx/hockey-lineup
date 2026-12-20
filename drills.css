@@ -120,3 +120,18 @@ body.edopen{overflow:hidden}
 .rmctl .btn{flex:1;font-size:17px;padding:13px 0;border-radius:12px}
 .rmctl .rmplay{flex:2}
 .rmnext{text-align:center;color:var(--mut);font-size:13px;margin-top:8px}
+
+/* ---------- steps & playback (v18.5) ---------- */
+.edstep{flex:none;display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mut)}
+.edstep button{width:32px;height:32px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-size:17px;padding:0}
+.edstep button[disabled]{opacity:.35}
+.edstep b{min-width:18px;text-align:center;color:var(--txt);font-size:16px}
+#editor.playing .edur,#editor.playing .edtools{opacity:.35;pointer-events:none}
+#editor.playing .edsel{min-height:58px}
+.edsel .pcplay,.plctl .pcplay{min-width:104px;font-weight:600}
+.pclabel{flex:none;font-size:13px;color:var(--mut);white-space:nowrap;padding:0 4px}
+.pldiag svg{display:block;width:100%;height:auto;max-height:50vh}
+.plctl{display:flex;gap:6px;align-items:center;padding:8px;background:#141414;border-top:1px solid var(--line);flex-wrap:wrap}
+.plctl .btn{flex:none}
+.edsel .btn.on,.plctl .btn.on{border-color:var(--acc);color:var(--acc)}
+.edsel [data-pc="back"],.edsel [data-pc="fwd"],.plctl [data-pc="back"],.plctl [data-pc="fwd"]{padding:8px 11px;letter-spacing:-3px}

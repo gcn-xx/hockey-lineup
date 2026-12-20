@@ -179,7 +179,7 @@ function objSVG(o,isSel){
  return s+objInner(o)+'</g>';
 }
 function lineSVG(l,isSel){
- var p=smoothLine(l.pts);
+ var p=l._sm||smoothLine(l.pts);
  if(p.length<2)return '';
  var col=l.c||LINE_DEF[l.k].c,w=.7,end=l.e||'arrow',o='';
  if(isSel)o+='<path d="'+polyD(p)+'" fill="none" stroke="#4f8ff7" stroke-opacity=".35" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -211,10 +211,203 @@ function lineSVG(l,isSel){
  return o;
 }
 function drillLayer(d,selId){
- var o='';
+ var o='',multi=stepCount(d)>1;
  (d.objs||[]).forEach(function(x){if(x.t==='l')o+=lineSVG(x,x.id===selId);});
+ if(multi)(d.objs||[]).forEach(function(x){if(x.t==='l')o+=stepBadge(x,stepOf(d,x));});
  (d.objs||[]).forEach(function(x){if(x.t!=='l')o+=objSVG(x,x.id===selId);});
  return o;
+}
+
+/* ---------- steps & animation (v18.5) ----------
+   Each line has a step number (l.s). Lines drawn before v18.5 have none and
+   count in the order they were drawn. In playback, the player standing at a
+   skating line's start moves along it, and the puck travels along passes and
+   shots (a puck appears if none is placed there). Lines with the same step
+   number happen at the same time. */
+var MOVERS={sk:1,goalie:1,coach:1},SKATES={skate:1,carry:1,back:1};
+function linesOf(d){return (d.objs||[]).filter(function(o){return o.t==='l';});}
+function stepOf(d,l){if(l.s)return l.s;var a=linesOf(d);return a.indexOf(l)+1;}
+function stepCount(d){var u={};linesOf(d).forEach(function(l){u[stepOf(d,l)]=1;});return Object.keys(u).length;}
+function maxStep(d){var m=0;linesOf(d).forEach(function(l){m=Math.max(m,stepOf(d,l));});return m;}
+function stepBadge(l,n){
+ var p=l._sm||smoothLine(l.pts);if(p.length<2)return '';
+ var L=polyLen(p),at=trimEnd(p,Math.max(0,L-Math.min(3,L*.4))),a=at[at.length-1],b=at[Math.max(0,at.length-2)];
+ var dx=a[0]-b[0],dy=a[1]-b[1],dl=Math.sqrt(dx*dx+dy*dy)||1,x=a[0]-dy/dl*2.4,y=a[1]+dx/dl*2.4;
+ return '<g transform="translate('+r2(x)+' '+r2(y)+')"><circle r="1.55" fill="#fff" stroke="#20262e" stroke-width=".3"/>'+txt(String(n),1.9,'#20262e')+'</g>';
+}
+function pointAt(p,dd){
+ if(dd<=0)return p[0].slice();
+ for(var i=1;i<p.length;i++){var seg=dist(p[i-1],p[i]);if(dd<=seg){var t=dd/seg;return [p[i-1][0]+(p[i][0]-p[i-1][0])*t,p[i-1][1]+(p[i][1]-p[i-1][1])*t];}dd-=seg;}
+ return p[p.length-1].slice();
+}
+function prefix(p,len){var L=polyLen(p);return len>=L?p:trimEnd(p,L-len);}
+function buildPlan(d){
+ var pos={},virt=[],order={};
+ (d.objs||[]).forEach(function(o){if(o.t!=='l'&&(MOVERS[o.t]||o.t==='puck'))pos[o.id]=[o.x,o.y];});
+ var groups={};linesOf(d).forEach(function(l){var k=stepOf(d,l);(groups[k]=groups[k]||[]).push(l);});
+ var ks=Object.keys(groups).map(Number).sort(function(a,b){return a-b;});
+ var steps=[],snaps=[],T=0;
+ function nearest(pt,ok,tol,used){
+  var best=null,bd=tol;
+  Object.keys(pos).forEach(function(id){if(used[id]||!ok(id))return;var dd=dist(pos[id],pt);if(dd<bd){bd=dd;best=id;}});
+  return best;
+ }
+ var typeOf={};(d.objs||[]).forEach(function(o){typeOf[o.id]=o.t;});
+ ks.forEach(function(k,si){
+  snaps.push(JSON.parse(JSON.stringify(pos)));
+  var used={},moves=[],dur=0.8;
+  groups[k].forEach(function(l){
+   var sm=smoothLine(l.pts),len=polyLen(sm),m={line:l,sm:sm,len:len,obj:null,puck:null};
+   if(SKATES[l.k]){
+    m.obj=nearest(sm[0],function(id){return MOVERS[typeOf[id]];},7,used);
+    if(m.obj)used[m.obj]=1;
+    if(l.k==='carry'){m.puck=nearest(sm[0],function(id){return typeOf[id]==='puck';},6,used);if(m.puck)used[m.puck]=1;}
+    dur=Math.max(dur,len/(l.k==='back'?16:21));
+   }else{
+    m.puck=nearest(sm[0],function(id){return typeOf[id]==='puck';},6,used);
+    if(!m.puck){m.puck='v'+virt.length;virt.push({id:m.puck,from:si});typeOf[m.puck]='puck';}
+    used[m.puck]=1;
+    dur=Math.max(dur,len/(l.k==='shot'?60:42));
+   }
+   moves.push(m);
+  });
+  dur=Math.min(dur,6);
+  steps.push({k:k,t0:T,dur:dur,moves:moves});
+  moves.forEach(function(m){
+   var end=m.sm[m.sm.length-1];
+   if(m.obj)pos[m.obj]=end.slice();
+   if(m.puck)pos[m.puck]=end.slice();
+  });
+  T+=dur+0.45;
+ });
+ snaps.push(JSON.parse(JSON.stringify(pos)));
+ return {steps:steps,snaps:snaps,virt:virt,total:T};
+}
+function ease(u){return u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;}
+/* state: {k: step index, u: 0..1 progress within it, full: draw step k's lines whole} */
+function animLayer(d,plan,st){
+ var n=plan.steps.length,k=st.k,o='';
+ var snap=plan.snaps[Math.min(k,n)],pos=JSON.parse(JSON.stringify(snap)),visible={};
+ plan.virt.forEach(function(v){if(v.from<k||(v.from===k&&(st.u>0||st.full)))visible[v.id]=1;});
+ var lines=[],mult=stepCount(d)>1;
+ plan.steps.forEach(function(s,i){
+  s.moves.forEach(function(m){
+   if(i<k)lines.push({l:m.line,sm:m.sm,s:s.k});
+   else if(i===k&&k<n){
+    if(st.full)lines.push({l:m.line,sm:m.sm,s:s.k});
+    else{
+     var dd=ease(st.u)*m.len;
+     if(dd>.4)lines.push({l:m.line,sm:prefix(m.sm,dd),s:s.k});
+     var pt=pointAt(m.sm,dd);
+     if(m.obj)pos[m.obj]=pt;
+     if(m.puck)pos[m.puck]=m.obj?pointAt(m.sm,Math.min(m.len,dd+1.6)):pt;
+    }
+   }
+  });
+ });
+ lines.forEach(function(x){var l=JSON.parse(JSON.stringify(x.l));l._sm=x.sm;o+=lineSVG(l,false);});
+ if(mult)lines.forEach(function(x){o+=stepBadge({_sm:x.sm,pts:x.l.pts},x.s);});
+ (d.objs||[]).forEach(function(ob){
+  if(ob.t==='l')return;
+  var c=ob;if(pos[ob.id]){c=JSON.parse(JSON.stringify(ob));c.x=pos[ob.id][0];c.y=pos[ob.id][1];}
+  o+=objSVG(c,false);
+ });
+ plan.virt.forEach(function(v){if(visible[v.id]&&pos[v.id])o+=objSVG({t:'puck',x:pos[v.id][0],y:pos[v.id][1]},false);});
+ return o;
+}
+/* A player drives a <g> layer: static view, step views, smooth playback. */
+function Player(d,layer,onChange){
+ this.d=d;this.layer=layer;this.onChange=onChange||function(){};
+ this.plan=buildPlan(d);this.mode='static';this.k=0;this.t=0;this.speed=1;this.raf=0;
+ this.draw();
+}
+Player.prototype.n=function(){return this.plan.steps.length;};
+Player.prototype.draw=function(){
+ var p=this.plan,n=this.n(),h;
+ if(this.mode==='static'||!n)h=drillLayer(this.d,null);
+ else if(this.mode==='step')h=animLayer(this.d,p,{k:this.k,full:true});
+ else if(this.mode==='end')h=animLayer(this.d,p,{k:n,u:0});
+ else{
+  var k=0;for(var i=0;i<n;i++)if(this.t>=p.steps[i].t0)k=i;
+  var s=p.steps[k],u=Math.max(0,Math.min(1,(this.t-s.t0)/s.dur));
+  this.k=k;h=animLayer(this.d,p,{k:k,u:u});
+ }
+ this.layer.innerHTML=h;this.onChange(this);
+};
+Player.prototype.label=function(){
+ var n=this.n();
+ if(!n)return 'No lines to play';
+ if(this.mode==='static')return n+' step'+(n>1?'s':'');
+ if(this.mode==='end')return 'Done';
+ return 'Step '+(this.k+1)+' of '+n;
+};
+Player.prototype.playing=function(){return this.mode==='play';};
+Player.prototype.play=function(){
+ var self=this,p=this.plan;if(!this.n())return;
+ if(this.mode==='step')this.t=p.steps[this.k].t0;
+ else if(this.mode!=='play')this.t=0;
+ this.mode='play';var last=performance.now();
+ cancelAnimationFrame(this.raf);
+ (function tick(now){
+  if(self.mode!=='play')return;
+  self.t+=Math.min(.1,(now-last)/1000)*self.speed;last=now;
+  if(self.t>=p.total){self.mode='end';self.draw();return;}
+  self.draw();self.raf=requestAnimationFrame(tick);
+ })(last);
+ this.draw();
+};
+Player.prototype.pause=function(){
+ if(this.mode!=='play')return;cancelAnimationFrame(this.raf);
+ var p=this.plan,k=0;for(var i=0;i<this.n();i++)if(this.t>=p.steps[i].t0)k=i;
+ this.mode='step';this.k=k;this.draw();
+};
+Player.prototype.toggle=function(){if(this.mode==='play')this.pause();else this.play();};
+Player.prototype.fwd=function(){
+ cancelAnimationFrame(this.raf);var n=this.n();if(!n)return;
+ if(this.mode==='static')this.k=0,this.mode='step';
+ else if(this.mode==='end'){this.mode='static';}
+ else if(this.k<n-1){this.k++;this.mode='step';}
+ else this.mode='end';
+ this.draw();
+};
+Player.prototype.back=function(){
+ cancelAnimationFrame(this.raf);var n=this.n();if(!n)return;
+ if(this.mode==='end'){this.k=n-1;this.mode='step';}
+ else if(this.mode==='static'){this.mode='end';}
+ else if(this.k>0){this.k--;this.mode='step';}
+ else this.mode='static';
+ this.draw();
+};
+Player.prototype.reset=function(){cancelAnimationFrame(this.raf);this.mode='static';this.k=0;this.t=0;this.draw();};
+Player.prototype.stop=function(){cancelAnimationFrame(this.raf);this.mode='static';};
+/* only touch the controls when they change, so a tap mid-animation isn't lost */
+function setHTML(el,h){if(el&&el._h!==h){el.innerHTML=h;el._h=h;}}
+function playCtlHTML(pl,extra){
+ var dis=pl.n()?'':' disabled';
+ return '<button class="btn" data-pc="back"'+dis+' aria-label="Previous step">&#9664;&#9664;</button>'+
+  '<button class="btn acc pcplay" data-pc="toggle"'+dis+'>'+(pl.playing()?'&#10074;&#10074; Pause':pl.mode==='end'?'&#8635; Replay':'&#9654; Play')+'</button>'+
+  '<button class="btn" data-pc="fwd"'+dis+' aria-label="Next step">&#9654;&#9654;</button>'+
+  '<button class="btn sm'+(pl.speed<1?' on':'')+'" data-pc="slow"'+dis+'>&#189;&#215;</button>'+
+  '<span class="pclabel">'+esc(pl.label())+'</span>'+(extra||'');
+}
+function wirePlayCtl(box,pl,extraHandler){
+ box.addEventListener('click',function(e){
+  var b=e.target.closest('[data-pc]');if(!b)return;
+  var a=b.dataset.pc;
+  if(a==='toggle')pl.toggle();else if(a==='fwd')pl.fwd();else if(a==='back')pl.back();
+  else if(a==='slow'){pl.speed=pl.speed<1?1:.5;pl.draw();}
+  else if(extraHandler)extraHandler(a);
+ });
+}
+/* Mount a self-contained animated diagram (used by rink mode) */
+function mountPlayer(el,d){
+ var v=viewOf(d),id='vc'+(++clipN);
+ el.innerHTML='<div class="pldiag"><svg xmlns="http://www.w3.org/2000/svg" viewBox="'+v.x+' '+v.y+' '+v.w+' '+v.h+'" preserveAspectRatio="xMidYMid meet">'+viewClip(id,v)+'<g clip-path="url(#'+id+')">'+rinkSVG()+'<g class="pllayer"></g></g></svg></div>'+
+  (linesOf(d).length?'<div class="plctl"></div>':'');
+ var ctl=el.querySelector('.plctl');
+ var pl=new Player(d,el.querySelector('.pllayer'),function(p){setHTML(ctl,playCtlHTML(p));});
+ if(ctl)wirePlayCtl(ctl,pl);
+ return pl;
 }
 function viewOf(d){return VIEWS[d.rink]||VIEWS.half;}
 /* the root <svg> paints outside its viewBox when the box is letterboxed, so clip
@@ -277,6 +470,7 @@ function openEditor(d){
  ed.innerHTML='<div class="edbar">'+
   '<button class="btn sm" data-act="drClose">&#8249; Drills</button>'+
   '<button class="title" data-act="drDetails" id="edTitle"></button>'+
+  '<button class="btn acc" data-act="drPlay" id="edPlay" style="padding:7px 12px">&#9654; Play</button>'+
   '<button class="btn" data-act="drMenu" style="font-size:18px;padding:6px 14px">&#8943;</button></div>'+
   '<div class="edstage" id="edStage"><svg id="drSvg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><defs><clipPath id="edClip"><rect id="edClipR"/></clipPath></defs><g clip-path="url(#edClip)"><g id="drRink"></g><g id="drLayer"></g><g id="drLive"></g></g></svg>'+
   '<button class="btn sm edfit" data-act="drFit" id="edFit" hidden>&#10530; Fit</button>'+
@@ -291,10 +485,32 @@ function openEditor(d){
  svg.addEventListener('pointerup',onUp);
  svg.addEventListener('pointercancel',onCancel);
  setRink(d.rink||'half',true);
+ wirePlayCtl($e('edSel'),{toggle:function(){if(E.pl)E.pl.toggle();},fwd:function(){if(E.pl)E.pl.fwd();},back:function(){if(E.pl)E.pl.back();},
+  draw:function(){if(E.pl)E.pl.draw();},get speed(){return E.pl?E.pl.speed:1;},set speed(v){if(E.pl)E.pl.speed=v;}},function(a){if(a==='done')exitPlay();});
  renderTools();renderTitle();renderLayer();renderSel();
 }
+function startPlay(){
+ if(!linesOf(E.d).length){toast('Draw some lines first');return;}
+ E.sel=null;
+ $e('editor').classList.add('playing');
+ E.pl=new Player(E.d,$e('drLayer'),function(p){
+  setHTML($e('edSel'),playCtlHTML(p));
+ });
+ $e('edPlay').innerHTML='&#9632; Done';
+ E.pl.play();
+}
+function exitPlay(){
+ if(!E||!E.pl)return;
+ E.pl.stop();E.pl=null;$e('edSel')._h=null;
+ $e('editor').classList.remove('playing');
+ $e('edPlay').innerHTML='&#9654; Play';
+ renderLayer();renderSel();
+}
+/* lines drawn before v18.5 have no step number: give them their implicit one */
+function materializeSteps(d){linesOf(d).forEach(function(l){if(!l.s)l.s=stepOf(d,l);});}
 function closeEditor(){
  if(!E)return;
+ if(E.pl)E.pl.stop();
  var d=E.d;E=null;
  $e('editor').classList.add('hidden');$e('editor').innerHTML='';
  document.body.classList.remove('edopen');
@@ -351,6 +567,7 @@ function renderSel(){
    t.obj?'Tap the ice to place. Drag an item to move it.':
    t.id==='erase'?'Tap an item or line to delete it.':'Tap an item or line to select it. Drag to move. Two fingers zoom.')+'</span>';
  }else if(o.t==='l'){
+  h+='<span class="edstep"><span>Step</span><button data-act="drStep" data-d="-1"'+(stepOf(E.d,o)>1?'':' disabled')+'>&#8722;</button><b>'+stepOf(E.d,o)+'</b><button data-act="drStep" data-d="1">+</button></span><span class="sep"></span>';
   h+=Object.keys(LINE_DEF).map(function(k){return '<button class="btn sm'+(o.k===k?' on':'')+'" data-act="drSetK" data-v="'+k+'">'+LINE_DEF[k].label+'</button>';}).join('');
   h+='<span class="sep"></span>';
   h+=[['arrow','&#10140; Arrow'],['stop','&#8869; Stop'],['none','No end']].map(function(x){return '<button class="btn sm'+((o.e||'arrow')===x[0]?' on':'')+'" data-act="drSetE" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('');
@@ -408,6 +625,7 @@ function ptrList(){return Object.keys(E.ptrs).map(function(k){return E.ptrs[k];}
 function onDown(e){
  if(!E)return;
  e.preventDefault();
+ if(E.pl){E.pl.toggle();return;}
  try{e.currentTarget.setPointerCapture(e.pointerId);}catch(err){}
  E.ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
  var n=ptrList().length;
@@ -467,7 +685,8 @@ function onUp(e){
   if(raw&&raw.length>1&&polyLen(raw)>=2.5){
    pushUndo();
    var pts=rdp(chaikin(raw,1),.3).map(function(p){return [r2(p[0]),r2(p[1])];});
-   var l={id:nid(),t:'l',k:E.tool,pts:pts,e:'arrow'};
+   materializeSteps(E.d);
+   var l={id:nid(),t:'l',k:E.tool,pts:pts,e:'arrow',s:maxStep(E.d)+1};
    E.d.objs.push(l);E.sel=l.id;changed();
   }
  }else if(mode==='place'&&!E.down.moved){
@@ -663,6 +882,7 @@ function syncJoin(){
 function handleAct(act,el){
  if(act.indexOf('dr')!==0)return false;
  var o,d;
+ if(E&&E.pl&&['drMenu','drShare','drDetails','drDetailsFromMenu','drSaveDetails','drPlay'].indexOf(act)<0)exitPlay();
  switch(act){
   case 'drNew':d=newDrill();drills().push(d);save();openEditor(d);break;
   case 'drOpen':d=byId(el.dataset.id);if(d)openEditor(d);break;
@@ -674,6 +894,10 @@ function handleAct(act,el){
   case 'drFit':E.view={x:E.base.x,y:E.base.y,w:E.base.w,h:E.base.h};applyView();break;
   case 'drDetails':case 'drDetailsFromMenu':detailsModal();break;
   case 'drMenu':menuModal();break;
+  case 'drPlay':if(E.pl)exitPlay();else startPlay();break;
+  case 'drStep':
+   o=selObj();if(!o||o.t!=='l')break;
+   pushUndo();materializeSteps(E.d);o.s=Math.max(1,o.s+(+el.dataset.d));changed();break;
   case 'drSaveDetails':
    d=E.d;d.name=$e('dName').value.trim()||'Untitled drill';d.cat=$e('dCat').value;
    d.mins=parseInt($e('dMins').value,10)||0;
@@ -726,9 +950,9 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.4',renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.5',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},
- _test:{smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG}};
+ _test:{smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player}};
 })();
