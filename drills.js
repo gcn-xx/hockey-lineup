@@ -823,16 +823,39 @@ function merge(data){
  return a||b;
 }
 function payload(){return {drills:drills(),practices:Array.isArray(S.practices)?S.practices:[]};}
+/* auto-sync (v18.9): only write when this device has unsent changes
+   (L.sig = fingerprint of the library as last sent/received); otherwise just
+   check for newer data from the other device. */
+function libSig(){var s=JSON.stringify(payload()),h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h;}
+function pull(){
+ var L=lib();syncing=true;
+ fetch(url(L.code),{cache:'no-store'}).then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
+  .then(function(res){
+   if(res.status!==200||!res.body.exists||res.body.version<=(L.version||0))return;
+   if(E||(window.PR&&PR.busy()))return;   /* not while editing; next check picks it up */
+   var clean=libSig()===L.sig;
+   var ch=merge(res.body.data);
+   L.version=res.body.version;L.lastSynced=res.body.updatedAt;
+   if(clean)L.sig=libSig();
+   syncing=false;save();
+   if(ch){refreshIfList();toast('Drills updated from your other device');}
+   if(!clean)sync(false);
+  })
+  .catch(function(){})
+  .then(function(){syncing=false;});
+}
 function sync(manual,retry){
  var L=lib();
  if(!L.code||syncing)return;
+ if(!manual&&!retry&&libSig()===L.sig){pull();return;}
  syncing=true;
- fetch(url(L.code),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({baseVersion:L.version||0,data:payload()})})
+ var data=payload(),sig=libSig();
+ fetch(url(L.code),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({baseVersion:L.version||0,data:data})})
   .then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
   .then(function(res){
    syncing=false;
    if(res.status===200){
-    L.version=res.body.version;L.lastSynced=res.body.updatedAt;save();
+    L.version=res.body.version;L.lastSynced=res.body.updatedAt;L.sig=sig;save();
     if(manual)toast('Drills synced');
     refreshIfList();
    }else if(res.status===409){
@@ -895,7 +918,7 @@ function libSyncCard(){
   '<div class="frow"><button class="btn acc" data-act="drSyncStart" style="flex:1">Start syncing</button><button class="btn" data-act="drSyncJoin" style="flex:1">Join with a code</button></div></div>';
  return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill &amp; practice sync</h3>'+
   '<p class="hint" style="margin:0 0 6px">Library code: <b style="color:var(--txt);letter-spacing:.08em;font-size:16px">'+esc(L.code)+'</b></p>'+
-  '<p class="hint" style="margin:0 0 10px">Last synced: '+(L.lastSynced?new Date(L.lastSynced).toLocaleString():'never')+'</p>'+
+  '<p class="hint" style="margin:0 0 10px">Auto-sync is on: changes go out a few seconds after you make them, and your other device picks them up within about a minute while it\'s open. Last synced: '+(L.lastSynced?new Date(L.lastSynced).toLocaleString():'never')+'</p>'+
   '<div class="frow"><button class="btn acc" data-act="drSyncNow" style="flex:1">&#128260; Sync now</button><button class="btn danger" data-act="drSyncStop">Stop</button></div></div>';
 }
 function syncStart(){
@@ -1004,7 +1027,7 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.8',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.9',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},

@@ -113,7 +113,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v18.8';
+var APPVER='v18.9';
 /* per-device beta switch for the Drills tab (not synced, not in backups) */
 var BETAKEY='hockey_lineup_beta_drills';
 function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}
@@ -169,7 +169,7 @@ function load(){
  }catch(e){}
  return defaultState();
 }
-function save(){try{localStorage.setItem(LSKEY,JSON.stringify(S));}catch(e){toast('Storage full?');}}
+function save(){try{localStorage.setItem(LSKEY,JSON.stringify(S));}catch(e){toast('Storage full?');}if(typeof scheduleTeamSync==='function')scheduleTeamSync();}
 var S=load();
 var tab='lines', sel=null, suppressClick=false;
 function T(){var t=S.teams.find(function(x){return x.id===S.active;});return t||S.teams[0];}
@@ -341,13 +341,13 @@ function timeAgo(ts){
 function syncCardHTML(t){
  if(!t.syncCode){
   return '<div class="card"><h3>&#128225; Team sync</h3>'+
-   '<p class="hint" style="margin:0 0 10px">Share this roster with your coaching staff. They can view and edit it from their own device; changes sync automatically every 10 minutes, or tap Sync now any time.</p>'+
+   '<p class="hint" style="margin:0 0 10px">Share this roster with your coaching staff. They can view and edit it from their own device; changes sync automatically: yours go out a few seconds after you make them, and theirs show up within about a minute while the app is open.</p>'+
    '<div class="frow"><button class="btn acc" data-act="startSharing" style="flex:1">Start sharing</button>'+
    '<button class="btn" data-act="joinSync" style="flex:1">Join with a code</button></div></div>';
  }
  return '<div class="card"><h3>&#128225; Team sync</h3>'+
   '<p class="hint" style="margin:0 0 6px">Sync code: <b style="color:var(--txt);letter-spacing:.08em;font-size:16px">'+esc(t.syncCode)+'</b> — share this with your coaching staff.</p>'+
-  '<p class="hint" style="margin:0 0 10px">Last synced: '+timeAgo(t.lastSynced)+'</p>'+
+  '<p class="hint" style="margin:0 0 10px">Auto-sync is on: your changes go out within seconds and your staff\'s changes come in while the app is open. Last synced: '+timeAgo(t.lastSynced)+'</p>'+
   '<div class="frow"><button class="btn acc" data-act="syncNow" style="flex:1">&#128260; Sync now</button>'+
   '<button class="btn danger" data-act="stopSync">Stop sharing</button></div></div>';
 }
@@ -636,8 +636,41 @@ function doReset(){
  localStorage.removeItem(LSKEY);S=defaultState();UNDO={};REDO={};closeModal();render();toast('Reset done');
 }
 
-/* ---------- team sync (shared code, last-write-wins) ---------- */
-var syncing=false,syncTimer=null;
+/* ---------- team sync (shared code, last-write-wins) ----------
+   Auto-sync (v18.9): a change is sent a few seconds after it's made, and while
+   the app is open it checks every 30 s for changes from the rest of the staff.
+   A check only reads; the server is written to only when this device has
+   unsent changes (t.syncedSig = fingerprint of what was last sent/received). */
+var syncing=false,syncTimer=null,pushT=null,POLL_MS=30000;
+function hashStr(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return h;}
+function teamSig(t){return hashStr(JSON.stringify(syncPayload(t)));}
+function teamDirty(t){return t.syncedSig!==teamSig(t);}
+/* don't swap data in under someone who's mid-edit */
+function syncBusy(){return !!(drag||sel||!$('#modal').classList.contains('hidden'));}
+function scheduleTeamSync(){
+ var t=T();if(!t||!t.syncCode)return;
+ clearTimeout(pushT);
+ pushT=setTimeout(function again(){
+  var t=T();if(!t||!t.syncCode||!teamDirty(t))return;
+  if(syncing){pushT=setTimeout(again,2000);return;}
+  doSync(false);
+ },3000);
+}
+function pullTeam(t){
+ syncing=true;
+ fetch(syncUrl(t.syncCode),{cache:'no-store'}).then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
+  .then(function(res){
+   if(res.status!==200||!res.body.exists||res.body.version<=(t.syncVersion||0))return;
+   if(teamDirty(t)||syncBusy()||T()!==t)return;   /* try again next check (or push wins the race) */
+   pushLocalBackup(t);
+   applySyncPayload(t,res.body.data);
+   t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;t.syncedSig=teamSig(t);
+   syncing=false;save();render();
+   toast('Updated with your staff\'s changes');
+  })
+  .catch(function(){})
+  .then(function(){syncing=false;});
+}
 function syncUrl(code){return './api/sync/'+encodeURIComponent(code);}
 function genCode(){
  var chars='abcdefghjkmnpqrstuvwxyz23456789',c='';
@@ -669,21 +702,22 @@ function pushLocalBackup(t){
 function doSync(manual){
  var t=T();
  if(!t.syncCode||syncing)return;
+ if(!manual&&!teamDirty(t)){pullTeam(t);return;}
  syncing=true;
- var body={baseVersion:t.syncVersion||0,data:syncPayload(t)};
+ var body={baseVersion:t.syncVersion||0,data:syncPayload(t)},sig=hashStr(JSON.stringify(body.data));
  fetch(syncUrl(t.syncCode),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
   .then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
   .then(function(res){
    if(res.status===200){
-    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
-    save();if(tab==='roster')render();
+    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;t.syncedSig=sig;
+    syncing=false;save();if(tab==='roster')render();
     if(manual)toast('Synced');
    }else if(res.status===409){
     pushLocalBackup(t);
     applySyncPayload(t,res.body.data);
-    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
-    sel=null;save();render();
-    toast('Someone else updated this roster — synced their version. Redo your change if needed.');
+    t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;t.syncedSig=teamSig(t);
+    sel=null;syncing=false;save();render();
+    toast('Someone else changed this roster at the same moment — synced their version. Redo your last change if needed (a backup is on the Roster tab).');
    }else{
     if(manual)toast('Sync failed');
    }
@@ -716,7 +750,7 @@ function joinSync(){
    if(!confirm('Replace this team\'s roster, lines and games with the synced version? Your current local data is saved as a recoverable backup first.'))return;
    pushLocalBackup(t);
    applySyncPayload(t,res.body.data);
-   t.syncCode=code;t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;
+   t.syncCode=code;t.syncVersion=res.body.version;t.lastSynced=res.body.updatedAt;t.syncedSig=teamSig(t);
    sel=null;save();render();
    toast('Joined sync');
   }).catch(function(){toast('Could not reach sync server');});
@@ -728,8 +762,14 @@ function stopSync(){
 }
 function armAutoSync(){
  if(syncTimer)clearInterval(syncTimer);
- syncTimer=setInterval(function(){doSync(false);},10*60*1000);
+ var n=0;
+ syncTimer=setInterval(function(){
+  if(document.visibilityState!=='visible'||!navigator.onLine)return;
+  doSync(false);
+  if(window.DR&&(++n%2===0))DR.sync(false);   /* drills every 60 s */
+ },POLL_MS);
 }
+window.addEventListener('online',function(){doSync(false);if(window.DR)DR.sync(false);});
 document.addEventListener('visibilitychange',function(){
  if(document.visibilityState==='visible'){doSync(false);if(window.DR)DR.sync(false);}
 });
