@@ -8,3 +8,4 @@ tools
 .git
 .gitignore
 .assetsignore
+.claude

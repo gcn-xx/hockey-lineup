@@ -81,7 +81,9 @@ select.inp{appearance:none;-webkit-appearance:none}
 .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .btn[disabled]{opacity:.35}
 .prow.out .nm2,.prow.out .meta{opacity:.5}
+[hidden]{display:none!important}
 </style>
+<link rel="stylesheet" href="drills.css">
 </head>
 <body>
 <header id="hdr">
@@ -97,13 +99,19 @@ select.inp{appearance:none;-webkit-appearance:none}
   <button data-tab="lines" class="on">&#128220; Lines</button>
   <button data-tab="units">&#9889; PP / PK</button>
   <button data-tab="roster">&#128101; Roster</button>
+  <button data-tab="drills" id="drillsTabBtn" hidden>&#127954; Drills</button>
 </nav>
+<div id="editor" class="hidden"></div>
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
+<script src="drills.js"></script>
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v17';
+var APPVER='v18';
+/* per-device beta switch for the Drills tab (not synced, not in backups) */
+var BETAKEY='hockey_lineup_beta_drills';
+function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}
 var $=function(s){return document.querySelector(s);};
 var SECS={
  f:{rows:4,cols:3,labels:['LW','C','RW'],tag:'L'},
@@ -129,7 +137,7 @@ function newTeam(name){
   pp:[[null,null,null,null,null],[null,null,null,null,null]],
   pk:[[null,null,null,null],[null,null,null,null]]};
 }
-function defaultState(){var t=newTeam('My Team');return {teams:[t],active:t.id};}
+function defaultState(){var t=newTeam('My Team');return {teams:[t],active:t.id,drills:[],drillLib:{code:null,version:0,lastSynced:0}};}
 function migrate(s){
  s.teams.forEach(function(t){
   if(!Array.isArray(t.games)){
@@ -145,6 +153,8 @@ function migrate(s){
   if(typeof t.lastSynced!=='number')t.lastSynced=0;
   if(typeof t.activeGameId==='undefined')t.activeGameId=null;
  });
+ if(!Array.isArray(s.drills))s.drills=[];
+ if(!s.drillLib||typeof s.drillLib!=='object')s.drillLib={code:null,version:0,lastSynced:0};
  return s;
 }
 function load(){
@@ -371,6 +381,9 @@ function renderRoster(){
  h+=backupsHTML(t);
  h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
   '<p class="hint">Saves two files to Files/iCloud: the .json backup (restore via Import) and a readable lineup .txt. Roster &amp; lines live on this device.</p></div>';
+ h+='<div class="card"><h3>&#129514; Drills &amp; practice (beta)</h3>'+
+  '<p class="hint" style="margin:0 0 10px">Adds a Drills tab for drawing drills. This switch only affects this device, and turning it off hides the tab without deleting any drills.</p>'+
+  '<div class="frow"><button class="btn'+(betaOn()?' danger':' acc')+'" data-act="toggleBeta" style="flex:1">'+(betaOn()?'Turn off':'Turn on')+'</button></div></div>';
  return h;
 }
 function renderGameBar(){
@@ -384,18 +397,23 @@ function renderGameBar(){
 }
 function render(){
  save();
+ if(tab==='drills'&&!betaOn())tab='lines';
+ $('#drillsTabBtn').hidden=!betaOn();
+ var bs=document.querySelectorAll('#tabs button');
+ for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].dataset.tab===tab);
  $('#teamName').textContent=T().name;
  $('#verBadge').textContent=APPVER;
+ $('#shareBtn').hidden=(tab==='drills');
  renderGameBar();
+ if(tab==='drills')$('#gameBar').classList.add('hidden');
  var m=$('#main');
  if(tab==='lines')m.innerHTML=renderLines();
  else if(tab==='units')m.innerHTML=renderUnits();
+ else if(tab==='drills')m.innerHTML=(window.DR?DR.renderList():'<div class="hint">Drills failed to load. Reopen the app with internet once.</div>');
  else m.innerHTML=renderRoster();
 }
 function setTab(name){
  tab=name;sel=null;
- var bs=document.querySelectorAll('#tabs button');
- for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].dataset.tab===name);
  render();
  window.scrollTo(0,0);
 }
@@ -604,7 +622,7 @@ function applyImport(d,msg){
  toast(msg);
 }
 function doReset(){
- if(!confirm('Reset app? All teams, players and lines will be deleted (export a backup first).'))return;
+ if(!confirm('Reset app? All teams, players, lines and drills will be deleted (export a backup first).'))return;
  localStorage.removeItem(LSKEY);S=defaultState();UNDO={};REDO={};closeModal();render();toast('Reset done');
 }
 
@@ -703,7 +721,7 @@ function armAutoSync(){
  syncTimer=setInterval(function(){doSync(false);},10*60*1000);
 }
 document.addEventListener('visibilitychange',function(){
- if(document.visibilityState==='visible')doSync(false);
+ if(document.visibilityState==='visible'){doSync(false);if(window.DR)DR.sync(false);}
 });
 
 /* ---------- modals ---------- */
@@ -883,6 +901,11 @@ document.addEventListener('click',function(e){
    save();gamesModal();renderGameBar();toast('Deleted');
   }
   else if(act==='clearActiveGame'){t.activeGameId=null;save();render();}
+  else if(act==='toggleBeta'){
+   try{if(betaOn())localStorage.removeItem(BETAKEY);else localStorage.setItem(BETAKEY,'1');}catch(err){}
+   render();toast(betaOn()?'Drills tab turned on':'Drills tab hidden');
+  }
+  else if(window.DR&&DR.handleAct(act,actEl,e))return;
   else if(act==='startSharing')startSharing();
   else if(act==='joinSync')joinSync();
   else if(act==='syncNow')doSync(true);
@@ -992,6 +1015,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 render();
 armAutoSync();
 if(T().syncCode)doSync(false);
+if(window.DR)DR.sync(false);
 </script>
 </body>
 </html>

@@ -7,9 +7,13 @@ function json(obj, status) {
 
 const CODE_RE = /^[a-z0-9]{4,32}$/;
 
-async function handleSync(request, env, code) {
+/* One versioned blob per key. prefix keeps each kind of data in its own KV key:
+   'team:'   -> roster / lines / games (unchanged since v11)
+   'drills:' -> the drill library (v18+, beta). Kept apart so a lineup conflict
+                can never overwrite drills, and vice versa. */
+async function handleSync(request, env, prefix, code) {
  if (!CODE_RE.test(code)) return json({ error: 'invalid code' }, 400);
- const key = 'team:' + code;
+ const key = prefix + code;
 
  if (request.method === 'GET') {
   const stored = await env.hockey_lineup_sync.get(key, { type: 'json' });
@@ -42,8 +46,10 @@ async function handleSync(request, env, code) {
 export default {
  async fetch(request, env) {
   const url = new URL(request.url);
-  const m = url.pathname.match(/^\/api\/sync\/([^/]+)$/);
-  if (m) return handleSync(request, env, decodeURIComponent(m[1]).toLowerCase());
+  let m = url.pathname.match(/^\/api\/sync\/([^/]+)$/);
+  if (m) return handleSync(request, env, 'team:', decodeURIComponent(m[1]).toLowerCase());
+  m = url.pathname.match(/^\/api\/drills\/([^/]+)$/);
+  if (m) return handleSync(request, env, 'drills:', decodeURIComponent(m[1]).toLowerCase());
   return env.ASSETS.fetch(request);
  }
 };
