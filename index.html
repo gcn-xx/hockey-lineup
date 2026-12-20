@@ -108,7 +108,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v18.1';
+var APPVER='v18.2';
 /* per-device beta switch for the Drills tab (not synced, not in backups) */
 var BETAKEY='hockey_lineup_beta_drills';
 function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}
@@ -402,7 +402,8 @@ function render(){
  var bs=document.querySelectorAll('#tabs button');
  for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].dataset.tab===tab);
  $('#teamName').textContent=T().name;
- $('#verBadge').textContent=APPVER;
+ /* drills.js can lag index.html if an old offline copy is still in use */
+ $('#verBadge').textContent=APPVER+(window.DR&&DR.ver!==APPVER?' · reopen to update':'');
  $('#shareBtn').hidden=(tab==='drills');
  renderGameBar();
  if(tab==='drills')$('#gameBar').classList.add('hidden');

@@ -719,6 +719,6 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.2',renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  _test:{smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG}};
 })();
