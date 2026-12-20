@@ -42,12 +42,11 @@ function renderList(){
  var up=arr.filter(function(p){return p.date&&p.date>=td;}).sort(function(a,b){return (a.date+a.time).localeCompare(b.date+b.time);});
  var past=arr.filter(function(p){return p.date&&p.date<td;}).sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time);});
  var h='<div class="drtop"><div style="flex:1;min-width:0"><div class="h2" style="margin:4px 2px 0">Practices</div><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(t.name)+'</div></div>'+
-  '<button class="btn acc" data-act="prNew">&#10133; New practice</button></div>';
+  '<button class="btn acc" data-act="prNew">&#10133; New practice</button>'+DR.libBtn()+'</div>'+DR.syncHint();
  if(!arr.length)h+='<div class="drempty">No practices for '+esc(t.name)+' yet.<br>Tap <b>New practice</b> to plan one from your drills.</div>';
  if(up.length)h+='<div class="h2">Upcoming</div>'+up.map(cardHTML).join('');
  if(undated.length)h+='<div class="h2">No date yet</div>'+undated.map(cardHTML).join('');
  if(past.length)h+='<div class="h2">Past</div>'+past.slice(0,15).map(cardHTML).join('');
- h+=DR.libSyncCard();
  return h;
 }
 function cardHTML(p){

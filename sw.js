@@ -1,4 +1,4 @@
-var CACHE='liney-v19.0';
+var CACHE='liney-v19.1';
 var ASSETS=['./','./index.html','./drills.js','./practice.js','./drills.css','./pack-u15.js','./pack-library.js','./pack-book.js','./manifest.json','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',function(e){
  /* cache:'reload' skips the browser's HTTP cache so a new version never installs old files */

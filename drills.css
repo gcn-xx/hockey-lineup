@@ -157,3 +157,8 @@ body.edopen{overflow:hidden}
 /* v19.0 drill video */
 .vidbox{background:#dfe6ee;border-radius:10px;overflow:hidden;display:flex;justify-content:center}
 .vidbox canvas,.vidbox video{display:block;max-width:100%;max-height:58vh;width:auto;height:auto}
+
+/* v19.1 library panel */
+.drgear{flex:none;width:44px;padding:0;font-size:20px;line-height:1}
+.drhint{display:block;width:100%;text-align:left;background:none;border:1px solid var(--danger);color:var(--danger);border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font:inherit;font-size:13px;cursor:pointer}
+#libPanel .card{margin-top:8px!important}

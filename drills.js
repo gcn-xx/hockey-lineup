@@ -487,7 +487,7 @@ function curFilter(){return {q:Q,cat:CAT,fav:F.fav,fresh:F.fresh,src:F.src,rink:
 function filtersOn(){return !!(Q||CAT||F.fav||F.fresh||F.src||F.rink);}
 function listHTML(){
  var u=usage(),arr=filterDrills(Object.assign(curFilter(),{u:u})),all=live().length;
- if(!all)return '<div class="drempty">No drills yet.<br>Tap <b>New drill</b> to draw your first one.</div>';
+ if(!all)return '<div class="drempty">No drills yet.<br>Tap <b>New drill</b> to draw your first one,<br>or <b>&#9881;&#xFE0E;</b> to add a ready-made drill pack.</div>';
  var h='<div class="drcount">'+(filtersOn()?arr.length+' of '+all+' drills · <button class="linkbtn" data-act="drClearF">Clear filters</button>':all+' drills')+'</div>';
  if(!arr.length)return h+'<div class="drempty">No drills match.'+(F.fav?'<br>Tap the &#9734; on a drill to make it a favourite.':'')+'</div>';
  return h+'<div class="drgrid">'+arr.map(function(d){
@@ -514,14 +514,12 @@ function refreshList(){var el=document.getElementById('drList');if(el)el.innerHT
 function renderList(){
  var used={};live().forEach(function(d){used[d.cat]=1;});
  var cats=CATS.filter(function(c){return used[c];});
- var h='<div class="drtop"><input class="inp" id="drSearch" type="search" placeholder="Search name, tags, notes" value="'+esc(Q)+'" autocomplete="off">'+
-  '<button class="btn acc" data-act="drNew">&#10133; New drill</button></div>';
+ var h='<div class="drtop"><input class="inp" id="drSearch" type="search" placeholder="Search drills" value="'+esc(Q)+'" autocomplete="off">'+
+  '<button class="btn acc" data-act="drNew">&#10133; New drill</button>'+libBtn()+'</div>'+syncHint();
  if(cats.length>1||CAT)h+='<div class="drcats"><button class="btn sm'+(CAT?'':' on')+'" data-act="drCat" data-cat="">All</button>'+
   cats.map(function(c){return '<button class="btn sm'+(CAT===c?' on':'')+'" data-act="drCat" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('')+'</div>';
  if(live().length)h+=filterBarHTML();
  h+='<div id="drList">'+listHTML()+'</div>';
- h+=packCard();
- h+=libSyncCard();
  return h;
 }
 document.addEventListener('input',function(e){
@@ -1017,7 +1015,7 @@ function sync(manual,retry){
   .then(function(res){
    syncing=false;
    if(res.status===200){
-    L.version=res.body.version;L.lastSynced=res.body.updatedAt;L.sig=sig;save();
+    L.version=res.body.version;L.lastSynced=res.body.updatedAt;L.sig=sig;save();refreshLib();
     if(manual)toast('Drills synced');
     refreshIfList();
    }else if(res.status===409){
@@ -1083,13 +1081,35 @@ function libSyncCard(){
   '<p class="hint" style="margin:0 0 10px">Auto-sync is on: changes go out a few seconds after you make them, and your other device picks them up within about a minute while it\'s open. Last synced: '+(L.lastSynced?new Date(L.lastSynced).toLocaleString():'never')+'</p>'+
   '<div class="frow"><button class="btn acc" data-act="drSyncNow" style="flex:1">&#128260; Sync now</button><button class="btn danger" data-act="drSyncStop">Stop</button></div></div>';
 }
+/* ---------- library panel (v19.1) ----------
+   Drill packs and drill sync live behind a gear button on the Drills and
+   Practice tabs instead of under the lists. A one-line hint appears in the
+   lists only when sync is set up but hasn't worked for a couple of days. */
+function libBtn(){return '<button class="btn drgear" data-act="drLib" aria-label="Drill packs and sync" title="Drill packs and sync">&#9881;&#xFE0E;</button>';}
+var STALE_MS=2*864e5;
+function syncHint(){
+ var L=lib();if(!L.code||!L.lastSynced||Date.now()-L.lastSynced<STALE_MS)return '';
+ var days=Math.floor((Date.now()-L.lastSynced)/864e5);
+ return '<button class="drhint" data-act="drLib">&#9888;&#xFE0E; Drill sync last worked '+days+' day'+(days===1?'':'s')+' ago. Tap to check.</button>';
+}
+function libPanelHTML(){
+ return libSyncCard().replace('margin-top:14px','margin-top:0')+
+  '<div class="h2" style="margin:16px 2px 4px">Drill packs</div>'+packCard();
+}
+function libraryModal(){
+ openModal('<div class="frow" style="align-items:center;margin:0 0 10px"><h3 style="margin:0;flex:1">&#9881;&#xFE0E; Drill library</h3><button class="btn sm" data-act="closeModal">Done</button></div>'+
+  '<div id="libPanel">'+libPanelHTML()+'</div>');
+}
+/* keep the panel current after a pack is added or sync changes */
+function refreshLib(){var el=document.getElementById('libPanel');if(el)el.innerHTML=libPanelHTML();}
+function rr(){render();refreshLib();}
 function syncStart(){
  toast('Setting up drill sync…');
  (function tryCode(n){
   if(n>5){toast('Could not set up sync — try again');return;}
   var code=genCode();
   fetch(url(code)).then(function(r){
-   if(r.status===404){var L=lib();L.code=code;L.version=0;save();render();sync(true);}
+   if(r.status===404){var L=lib();L.code=code;L.version=0;save();rr();sync(true);}
    else tryCode(n+1);
   }).catch(function(){toast('Could not reach sync server');});
  })(0);
@@ -1102,7 +1122,7 @@ function syncJoin(){
   .then(function(res){
    if(res.status!==200||!res.body.exists){toast('No drill library found for that code');return;}
    merge(res.body.data);
-   var L=lib();L.code=code;L.version=res.body.version;L.lastSynced=res.body.updatedAt;save();render();
+   var L=lib();L.code=code;L.version=res.body.version;L.lastSynced=res.body.updatedAt;save();rr();
    sync(false);toast('Joined drill sync');
   }).catch(function(){toast('Could not reach sync server');});
 }
@@ -1116,6 +1136,7 @@ function handleAct(act,el){
   case 'drNew':d=newDrill();drills().push(d);save();openEditor(d);break;
   case 'drOpen':d=byId(el.dataset.id);if(d)openEditor(d);break;
   case 'drCat':CAT=el.dataset.cat||'';render();break;
+  case 'drLib':libraryModal();break;
   case 'drF':F[el.dataset.f]=!F[el.dataset.f];render();break;
   case 'drClearF':Q='';CAT='';F.fav=F.fresh=false;F.src=F.rink='';render();break;
   case 'drFav':
@@ -1137,7 +1158,7 @@ function handleAct(act,el){
    loadPack(pk,function(pack){
     if(!pack){toast('Couldn\'t load the pack. Check your connection and try again.');el.disabled=false;el.textContent='Try again';return;}
     var t=window.T?T():null,r=addPack(pack,t);
-    save();scheduleSync();if(window.render)render();
+    save();scheduleSync();if(window.render)rr();
     toast(r.drills||r.practices?'Added '+r.drills+' drill'+(r.drills===1?'':'s')+(pack.practices.length?' and '+r.practices+' practice'+(r.practices===1?'':'s')+(t&&r.practices?' for '+t.name:''):''):'Everything in this pack is already here');
    });
    break;
@@ -1194,15 +1215,15 @@ function handleAct(act,el){
   case 'drSyncNow':sync(true);break;
   case 'drSyncStop':
    if(!confirm('Stop syncing drills on this device? Your drills stay here.'))break;
-   lib().code=null;save();render();break;
+   lib().code=null;save();rr();break;
   default:return false;
  }
  return true;
 }
 
-window.DR={ver:'v19.0',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v19.1',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
- drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,filterDrills:filterDrills,usage:usage,usedLabel:usedLabel,star:star,LATELY_DAYS:LATELY_DAYS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
+ drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,libBtn:libBtn,syncHint:syncHint,filterDrills:filterDrills,usage:usage,usedLabel:usedLabel,star:star,LATELY_DAYS:LATELY_DAYS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},
  _test:{addPack:addPack,smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG,buildPlan:buildPlan,animLayer:animLayer,Player:Player,vidFrame:vidFrame,vidLength:vidLength,makeVideo:makeVideo,vid:function(){return VID;}}};
 })();
