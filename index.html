@@ -82,6 +82,9 @@ select.inp{appearance:none;-webkit-appearance:none}
 .btn[disabled]{opacity:.35}
 .prow.out .nm2,.prow.out .meta{opacity:.5}
 [hidden]{display:none!important}
+/* five tabs (beta on): icon above label so they fit a phone */
+#tabs.five button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 0 9px;font-size:11.5px}
+#tabs.five button .ti{font-size:18px;line-height:1.1}
 </style>
 <link rel="stylesheet" href="drills.css">
 </head>
@@ -96,19 +99,21 @@ select.inp{appearance:none;-webkit-appearance:none}
 </header>
 <main id="main"></main>
 <nav id="tabs">
-  <button data-tab="lines" class="on">&#128220; Lines</button>
-  <button data-tab="units">&#9889; PP / PK</button>
-  <button data-tab="roster">&#128101; Roster</button>
-  <button data-tab="drills" id="drillsTabBtn" hidden>&#127954; Drills</button>
+  <button data-tab="lines" class="on"><span class="ti">&#128220;</span> <span>Lines</span></button>
+  <button data-tab="units"><span class="ti">&#9889;</span> <span>PP / PK</span></button>
+  <button data-tab="roster"><span class="ti">&#128101;</span> <span>Roster</span></button>
+  <button data-tab="drills" id="drillsTabBtn" hidden><span class="ti">&#127954;</span> <span>Drills</span></button>
+  <button data-tab="practice" id="practiceTabBtn" hidden><span class="ti">&#128203;</span> <span>Practice</span></button>
 </nav>
 <div id="editor" class="hidden"></div>
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
 <script src="drills.js"></script>
+<script src="practice.js"></script>
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v18.3';
+var APPVER='v18.4';
 /* per-device beta switch for the Drills tab (not synced, not in backups) */
 var BETAKEY='hockey_lineup_beta_drills';
 function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}
@@ -137,7 +142,7 @@ function newTeam(name){
   pp:[[null,null,null,null,null],[null,null,null,null,null]],
   pk:[[null,null,null,null],[null,null,null,null]]};
 }
-function defaultState(){var t=newTeam('My Team');return {teams:[t],active:t.id,drills:[],drillLib:{code:null,version:0,lastSynced:0}};}
+function defaultState(){var t=newTeam('My Team');return {teams:[t],active:t.id,drills:[],practices:[],drillLib:{code:null,version:0,lastSynced:0}};}
 function migrate(s){
  s.teams.forEach(function(t){
   if(!Array.isArray(t.games)){
@@ -154,6 +159,7 @@ function migrate(s){
   if(typeof t.activeGameId==='undefined')t.activeGameId=null;
  });
  if(!Array.isArray(s.drills))s.drills=[];
+ if(!Array.isArray(s.practices))s.practices=[];
  if(!s.drillLib||typeof s.drillLib!=='object')s.drillLib={code:null,version:0,lastSynced:0};
  return s;
 }
@@ -382,7 +388,7 @@ function renderRoster(){
  h+='<div class="card"><h3>&#128190; Backup</h3><div class="frow"><button class="btn" data-act="export">&#11015;&#65039; Export JSON file</button><button class="btn" data-act="import">&#11014;&#65039; Import JSON file</button><button class="btn danger" data-act="reset">&#128465;&#65039; Reset app</button></div>'+
   '<p class="hint">Saves two files to Files/iCloud: the .json backup (restore via Import) and a readable lineup .txt. Roster &amp; lines live on this device.</p></div>';
  h+='<div class="card"><h3>&#129514; Drills &amp; practice (beta)</h3>'+
-  '<p class="hint" style="margin:0 0 10px">Adds a Drills tab for drawing drills. This switch only affects this device, and turning it off hides the tab without deleting any drills.</p>'+
+  '<p class="hint" style="margin:0 0 10px">Adds Drills and Practice tabs for drawing drills and planning practices. This switch only affects this device, and turning it off hides the tab without deleting any drills.</p>'+
   '<div class="frow"><button class="btn'+(betaOn()?' danger':' acc')+'" data-act="toggleBeta" style="flex:1">'+(betaOn()?'Turn off':'Turn on')+'</button></div></div>';
  return h;
 }
@@ -397,19 +403,22 @@ function renderGameBar(){
 }
 function render(){
  save();
- if(tab==='drills'&&!betaOn())tab='lines';
+ if((tab==='drills'||tab==='practice')&&!betaOn())tab='lines';
  $('#drillsTabBtn').hidden=!betaOn();
+ $('#practiceTabBtn').hidden=!(betaOn()&&window.PR);
+ $('#tabs').classList.toggle('five',betaOn());
  var bs=document.querySelectorAll('#tabs button');
  for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].dataset.tab===tab);
  $('#teamName').textContent=T().name;
  /* drills.js can lag index.html if an old offline copy is still in use */
  $('#verBadge').textContent=APPVER+(window.DR&&DR.ver!==APPVER?' · reopen to update':'');
- $('#shareBtn').hidden=(tab==='drills');
+ $('#shareBtn').hidden=(tab==='drills'||tab==='practice');
  renderGameBar();
- if(tab==='drills')$('#gameBar').classList.add('hidden');
+ if(tab==='drills'||tab==='practice')$('#gameBar').classList.add('hidden');
  var m=$('#main');
  if(tab==='lines')m.innerHTML=renderLines();
  else if(tab==='units')m.innerHTML=renderUnits();
+ else if(tab==='practice')m.innerHTML=(window.PR&&window.DR?PR.render():'<div class="hint">Practice failed to load. Reopen the app with internet once.</div>');
  else if(tab==='drills')m.innerHTML=(window.DR?DR.renderList():'<div class="hint">Drills failed to load. Reopen the app with internet once.</div>');
  else m.innerHTML=renderRoster();
 }
@@ -822,7 +831,7 @@ document.addEventListener('click',function(e){
   else if(act==='delP'){
    if(confirm('Delete this player?')){removeAllSlots(t,actEl.dataset.pid);t.players=t.players.filter(function(x){return x.id!==actEl.dataset.pid;});save();closeModal();render();}
   }
-  else if(act==='pickTeam'){S.active=actEl.dataset.tid;save();closeModal();render();if(T().syncCode)doSync(false);}
+  else if(act==='pickTeam'){if(window.PR)PR.onTeamChange();S.active=actEl.dataset.tid;save();closeModal();render();if(T().syncCode)doSync(false);}
   else if(act==='renameTeam'){
    var tt=S.teams.find(function(x){return x.id===actEl.dataset.tid;});
    if(!tt)return;
@@ -907,6 +916,7 @@ document.addEventListener('click',function(e){
    render();toast(betaOn()?'Drills tab turned on':'Drills tab hidden');
   }
   else if(window.DR&&DR.handleAct(act,actEl,e))return;
+  else if(window.PR&&PR.handleAct(act,actEl,e))return;
   else if(act==='startSharing')startSharing();
   else if(act==='joinSync')joinSync();
   else if(act==='syncNow')doSync(true);

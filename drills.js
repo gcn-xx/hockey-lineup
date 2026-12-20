@@ -585,17 +585,24 @@ function lib(){if(!S.drillLib)S.drillLib={code:null,version:0,lastSynced:0};retu
 function url(code){return './api/drills/'+encodeURIComponent(code);}
 function scheduleSync(){if(!lib().code)return;clearTimeout(syncT);syncT=setTimeout(function(){sync(false);},4000);}
 /* newest edit of each drill wins; deletions are kept as small tombstones */
-function merge(remote){
- var map={},changedLocal=false;
- drills().forEach(function(d){map[d.id]=d;});
+/* drills and practice plans travel together under the library code (v18.4+) */
+function mergeList(key,remote){
+ var local=Array.isArray(S[key])?S[key]:[],map={},changedLocal=false;
+ local.forEach(function(d){map[d.id]=d;});
  (remote||[]).forEach(function(r){
   var l=map[r.id];
   if(!l||r.updatedAt>l.updatedAt){map[r.id]=r;changedLocal=true;}
  });
- S.drills=Object.keys(map).map(function(k){return map[k];});
+ S[key]=Object.keys(map).map(function(k){return map[k];});
  return changedLocal;
 }
-function payload(){return {drills:drills()};}
+function merge(data){
+ data=data||{};
+ var a=mergeList('drills',data.drills),b=mergeList('practices',data.practices);
+ if(b&&window.PR)PR.onRemoteChange();
+ return a||b;
+}
+function payload(){return {drills:drills(),practices:Array.isArray(S.practices)?S.practices:[]};}
 function sync(manual,retry){
  var L=lib();
  if(!L.code||syncing)return;
@@ -609,7 +616,7 @@ function sync(manual,retry){
     if(manual)toast('Drills synced');
     refreshIfList();
    }else if(res.status===409){
-    var ch=merge(res.body.data&&res.body.data.drills);
+    var ch=merge(res.body.data);
     L.version=res.body.version;save();
     if(ch){refreshIfList();if(E&&!byId(E.d.id))closeEditor();}
     if(!retry)sync(manual,true);
@@ -617,13 +624,13 @@ function sync(manual,retry){
   })
   .catch(function(){syncing=false;if(manual)toast('Sync failed — offline?');});
 }
-function refreshIfList(){if(typeof tab!=='undefined'&&tab==='drills'&&!E)render();}
+function refreshIfList(){if(typeof tab!=='undefined'&&(tab==='drills'||tab==='practice')&&!E&&!(window.PR&&PR.busy()))render();}
 function libSyncCard(){
  var L=lib();
- if(!L.code)return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill library sync</h3>'+
-  '<p class="hint" style="margin:0 0 10px">Keep your drills on more than one device (iPhone and iPad). This uses its own code, separate from team sync, and doesn\'t share your lineups.</p>'+
+ if(!L.code)return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill &amp; practice sync</h3>'+
+  '<p class="hint" style="margin:0 0 10px">Keep your drills and practice plans on more than one device (iPhone and iPad). This uses its own code, separate from team sync, and doesn\'t share your lineups.</p>'+
   '<div class="frow"><button class="btn acc" data-act="drSyncStart" style="flex:1">Start syncing</button><button class="btn" data-act="drSyncJoin" style="flex:1">Join with a code</button></div></div>';
- return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill library sync</h3>'+
+ return '<div class="card" style="margin-top:14px"><h3>&#128225; Drill &amp; practice sync</h3>'+
   '<p class="hint" style="margin:0 0 6px">Library code: <b style="color:var(--txt);letter-spacing:.08em;font-size:16px">'+esc(L.code)+'</b></p>'+
   '<p class="hint" style="margin:0 0 10px">Last synced: '+(L.lastSynced?new Date(L.lastSynced).toLocaleString():'never')+'</p>'+
   '<div class="frow"><button class="btn acc" data-act="drSyncNow" style="flex:1">&#128260; Sync now</button><button class="btn danger" data-act="drSyncStop">Stop</button></div></div>';
@@ -646,7 +653,7 @@ function syncJoin(){
  fetch(url(code)).then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
   .then(function(res){
    if(res.status!==200||!res.body.exists){toast('No drill library found for that code');return;}
-   merge(res.body.data&&res.body.data.drills);
+   merge(res.body.data);
    var L=lib();L.code=code;L.version=res.body.version;L.lastSynced=res.body.updatedAt;save();render();
    sync(false);toast('Joined drill sync');
   }).catch(function(){toast('Could not reach sync server');});
@@ -719,6 +726,9 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.3',renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.4',renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+ /* used by practice.js */
+ drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
+ openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},
  _test:{smoothLine:smoothLine,rdp:rdp,merge:merge,drillSVG:drillSVG}};
 })();

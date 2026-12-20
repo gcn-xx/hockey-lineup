@@ -38,8 +38,8 @@ Phones pick up the new version the next time the app is opened.
 | Endpoint | KV key | What |
 |---|---|---|
 | `/api/sync/<code>` | `team:<code>` | Roster, lines, games (shared with coaching staff) |
-| `/api/drills/<code>` | `drills:<code>` | Drill library (v18+, beta). Separate code, merged per drill |
+| `/api/drills/<code>` | `drills:<code>` | Drill library and practice plans (v18+, beta). Separate code, merged per item |
 
-## Drills tab (beta)
+## Drills and Practice tabs (beta)
 
 Hidden by default. Turn it on per device under **Roster → Drills & practice (beta)**.
