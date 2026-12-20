@@ -15,3 +15,16 @@ binding = "ASSETS"
 [[kv_namespaces]]
 binding = "hockey_lineup_sync"
 id = "03e2162dd87446c9bc516cdcc3b993ef"
+
+# Staging copy for testing new versions on a phone before they reach
+# hockeylineup.com. Deploy with:  npx wrangler deploy --env staging
+# It has its own empty KV storage, so it never sees the coaches' real data.
+# `routes = []` matters: routes are inherited from the top level otherwise.
+[env.staging]
+name = "lineup-staging"
+workers_dev = true
+routes = []
+
+[[env.staging.kv_namespaces]]
+binding = "hockey_lineup_sync"
+id = "38bf1235e9bc49f3a4d6fd581449759b"
