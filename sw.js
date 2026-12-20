@@ -1,5 +1,5 @@
-var CACHE='liney-v18.6';
-var ASSETS=['./','./index.html','./drills.js','./practice.js','./drills.css','./pack-u15.js','./manifest.json','./icon-180.png','./icon-192.png','./icon-512.png'];
+var CACHE='liney-v18.7';
+var ASSETS=['./','./index.html','./drills.js','./practice.js','./drills.css','./pack-u15.js','./pack-library.js','./manifest.json','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',function(e){
  /* cache:'reload' skips the browser's HTTP cache so a new version never installs old files */
  e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS.map(function(u){return new Request(u,{cache:'reload'});}));}).then(function(){return self.skipWaiting();}));

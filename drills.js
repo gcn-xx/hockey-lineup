@@ -849,7 +849,8 @@ function refreshIfList(){if(typeof tab!=='undefined'&&(tab==='drills'||tab==='pr
    A pack is a script that sets window.DRILL_PACKS[id] = {name, drills, practices}.
    Adding a pack skips anything already in the library, so tapping it again only
    brings back items that were deleted. Practices go to the selected team. */
-var PACKS=[{id:'u15',file:'pack-u15.js',name:'U15 half-ice season',blurb:'14 station drills from your Weeks 1–4 and 9–11 plans, with coaching points and steps that play, plus the 7 weekly 55-minute practices.'}];
+var PACKS=[{id:'u15',file:'pack-u15.js',name:'U15 half-ice season',blurb:'14 station drills from your Weeks 1–4 and 9–11 plans, with coaching points and steps that play, plus the 7 weekly 55-minute practices.'},
+ {id:'hb',file:'pack-library.js',name:'Half-ice drill library',blurb:'23 more half-ice drills: 1-on-1s and 2-on-1s, breakouts, passing, shooting, races and warm-ups, redrawn from the 101 Half-Ice Drills book and your 55-minute U15 plan. Drills only.'}];
 function packHas(pk){
  return (S.drills||[]).filter(function(d){return !d.deleted&&d.id.indexOf(pk.id+'-')===0;}).length;
 }
@@ -858,7 +859,7 @@ function packCard(){
   var n=packHas(pk);
   return '<div class="card" style="margin-top:14px"><h3>&#128230; '+esc(pk.name)+'</h3>'+
    '<p class="hint" style="margin:0 0 10px">'+esc(pk.blurb)+(n?' <b style="color:var(--txt)">'+n+' of these drills are in your library.</b>':'')+'</p>'+
-   '<button class="btn'+(n?'':' acc')+'" data-act="drPack" data-id="'+pk.id+'" style="width:100%">'+(n?'Add missing items':'Add to my drills &amp; practices')+'</button></div>';
+   '<button class="btn'+(n?'':' acc')+'" data-act="drPack" data-id="'+pk.id+'" style="width:100%">'+(n?'Add missing items':pk.id==='u15'?'Add to my drills &amp; practices':'Add to my drills')+'</button></div>';
  }).join('');
 }
 function loadPack(pk,cb){
@@ -943,7 +944,7 @@ function handleAct(act,el){
     if(!pack){toast('Couldn\'t load the pack. Check your connection and try again.');el.disabled=false;el.textContent='Try again';return;}
     var t=window.T?T():null,r=addPack(pack,t);
     save();scheduleSync();if(window.render)render();
-    toast(r.drills||r.practices?'Added '+r.drills+' drill'+(r.drills===1?'':'s')+' and '+r.practices+' practice'+(r.practices===1?'':'s')+(t&&r.practices?' for '+t.name:''):'Everything in this pack is already here');
+    toast(r.drills||r.practices?'Added '+r.drills+' drill'+(r.drills===1?'':'s')+(pack.practices.length?' and '+r.practices+' practice'+(r.practices===1?'':'s')+(t&&r.practices?' for '+t.name:''):''):'Everything in this pack is already here');
    });
    break;
   case 'drPlay':if(E.pl)exitPlay();else startPlay();break;
@@ -1002,7 +1003,7 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v18.6',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v18.7',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},

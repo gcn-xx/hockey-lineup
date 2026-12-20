@@ -18,3 +18,6 @@
 
 /pack-u15.js
   Cache-Control: no-cache
+
+/pack-library.js
+  Cache-Control: no-cache
