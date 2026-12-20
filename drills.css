@@ -23,6 +23,11 @@ body.edopen{overflow:hidden}
 .edstage{flex:1;min-height:0;position:relative;background:#11161c}
 #drSvg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .edfit{position:absolute;right:10px;top:10px;z-index:2}
+/* quick-access undo/redo, in thumb reach at the bottom of the rink */
+.edur{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;gap:10px}
+.edur button{width:54px;height:54px;border-radius:50%;background:rgba(20,20,20,.88);border:1px solid #333;color:#ededed;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 3px 12px #0008;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.edur button:active{background:#1b2a42;border-color:var(--acc)}
+.edur button[disabled]{opacity:.3}
 .edsel{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:8px 10px;border-top:1px solid var(--line);background:#141414;scrollbar-width:none;min-height:50px}
 .edsel::-webkit-scrollbar{display:none}
 .edsel .btn{flex:none;white-space:nowrap}
@@ -31,10 +36,10 @@ body.edopen{overflow:hidden}
 .edsel .sw.on{border-color:#fff}
 .edsel .sep{flex:none;width:1px;height:24px;background:var(--line)}
 .edsel .hint{margin:0;white-space:nowrap}
-.edtools{display:flex;gap:4px;overflow-x:auto;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px);background:#0f0f0f;border-top:1px solid var(--line);scrollbar-width:none}
+.edtools{display:flex;gap:6px;overflow-x:auto;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);background:#0f0f0f;border-top:1px solid var(--line);scrollbar-width:none}
 .edtools::-webkit-scrollbar{display:none}
-.edtools button{flex:none;width:62px;background:none;border:1px solid transparent;border-radius:10px;color:var(--mut);font-size:10.5px;padding:4px 2px 5px;display:flex;flex-direction:column;align-items:center;gap:2px}
-.edtools button svg{width:40px;height:26px;display:block}
+.edtools button{flex:none;width:78px;min-height:68px;background:#171717;border:1px solid #222;border-radius:12px;color:var(--mut);font-size:12.5px;font-weight:500;padding:7px 2px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.edtools button svg{width:52px;height:34px;display:block}
 .edtools button.on{background:#1b2a42;border-color:var(--acc);color:var(--txt)}
 .edtools .gap{flex:none;width:1px;background:var(--line);margin:6px 3px}
 .mbox .seg{display:flex;gap:6px;flex-wrap:wrap}

@@ -277,11 +277,10 @@ function openEditor(d){
  ed.innerHTML='<div class="edbar">'+
   '<button class="btn sm" data-act="drClose">&#8249; Drills</button>'+
   '<button class="title" data-act="drDetails" id="edTitle"></button>'+
-  '<button class="btn sm" data-act="drUndo" id="edUndo">&#8630;</button>'+
-  '<button class="btn sm" data-act="drRedo" id="edRedo">&#8631;</button>'+
-  '<button class="btn sm" data-act="drMenu">&#8943;</button></div>'+
+  '<button class="btn" data-act="drMenu" style="font-size:18px;padding:6px 14px">&#8943;</button></div>'+
   '<div class="edstage" id="edStage"><svg id="drSvg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"><defs><clipPath id="edClip"><rect id="edClipR"/></clipPath></defs><g clip-path="url(#edClip)"><g id="drRink"></g><g id="drLayer"></g><g id="drLive"></g></g></svg>'+
-  '<button class="btn sm edfit" data-act="drFit" id="edFit" hidden>&#10530; Fit</button></div>'+
+  '<button class="btn sm edfit" data-act="drFit" id="edFit" hidden>&#10530; Fit</button>'+
+  '<div class="edur"><button data-act="drUndo" id="edUndo" aria-label="Undo">&#8630;</button><button data-act="drRedo" id="edRedo" aria-label="Redo">&#8631;</button></div></div>'+
   '<div class="edsel" id="edSel"></div>'+
   '<div class="edtools" id="edTools"></div>';
  ed.classList.remove('hidden');
