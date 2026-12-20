@@ -25,9 +25,11 @@ body.edopen{overflow:hidden}
 .edfit{position:absolute;right:10px;top:10px;z-index:2}
 /* quick-access undo/redo, in thumb reach at the bottom of the rink */
 .edur{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;gap:10px}
-.edur button{width:54px;height:54px;border-radius:50%;background:rgba(20,20,20,.88);border:1px solid #333;color:#ededed;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 3px 12px #0008;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.edur button{height:50px;min-width:104px;border-radius:25px;background:#2a3442;border:1.5px solid #6b7a8f;color:#fff;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;box-shadow:0 3px 12px #000a}
+.edur button b{font-size:22px;line-height:1;font-weight:700}
 .edur button:active{background:#1b2a42;border-color:var(--acc)}
-.edur button[disabled]{opacity:.3}
+/* still clearly there when there's nothing to undo, just quieter */
+.edur button[disabled]{background:#1d232b;border-color:#3d4756;color:#7d8896;box-shadow:none}
 .edsel{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:8px 10px;border-top:1px solid var(--line);background:#141414;scrollbar-width:none;min-height:50px}
 .edsel::-webkit-scrollbar{display:none}
 .edsel .btn{flex:none;white-space:nowrap}
