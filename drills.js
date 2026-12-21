@@ -484,6 +484,14 @@ function filterDrills(o){
 }
 function star(d){return '<span class="drstar'+(d.fav?' on':'')+'" data-act="drFav" data-id="'+d.id+'" role="button" aria-label="'+(d.fav?'Remove from':'Add to')+' favourites">'+(d.fav?'&#9733;':'&#9734;')+'</span>';}
 function curFilter(){return {q:Q,cat:CAT,fav:F.fav,fresh:F.fresh,src:F.src,rink:F.rink,sort:F.sort};}
+function clearFilters(){Q='';CAT='';F.fav=F.fresh=false;F.src=F.rink='';}
+/* the category row scrolls: keep the selected one on screen */
+function showActiveChips(){
+ [].forEach.call(document.querySelectorAll('.drcats'),function(c){
+  var b=c.querySelector('.btn.on');if(!b)return;
+  c.scrollLeft+=b.getBoundingClientRect().left-c.getBoundingClientRect().left-40;
+ });
+}
 function filtersOn(){return !!(Q||CAT||F.fav||F.fresh||F.src||F.rink);}
 function listHTML(){
  var u=usage(),arr=filterDrills(Object.assign(curFilter(),{u:u})),all=live().length;
@@ -512,6 +520,7 @@ function filterBarHTML(){
 }
 function refreshList(){var el=document.getElementById('drList');if(el)el.innerHTML=listHTML();}
 function renderList(){
+ setTimeout(showActiveChips,0);
  var used={};live().forEach(function(d){used[d.cat]=1;});
  var cats=CATS.filter(function(c){return used[c];});
  var h='<div class="drtop"><input class="inp" id="drSearch" type="search" placeholder="Search drills" value="'+esc(Q)+'" autocomplete="off">'+
@@ -966,12 +975,22 @@ function url(code){return './api/drills/'+encodeURIComponent(code);}
 function scheduleSync(){if(!lib().code)return;clearTimeout(syncT);syncT=setTimeout(function(){sync(false);},4000);}
 /* newest edit of each drill wins; deletions are kept as small tombstones */
 /* drills and practice plans travel together under the library code (v18.4+) */
+/* Favourites merge on their own time (favAt, v19.3), so a newer copy of a drill
+   from another device can't drop a star, and starring can't undo an edit.
+   Stars from before v19.3 have no time and count as older than any tap. */
+var keptFav=false;   /* a star here was newer than the copy we received: send it back */
+function favTime(d){return d.favAt||(d.fav?1:0);}
+function mergeFav(to,from){
+ if(to.deleted||from.deleted||favTime(from)<=favTime(to))return false;
+ var ch=!!to.fav!==!!from.fav;to.fav=!!from.fav;to.favAt=favTime(from);return ch;
+}
 function mergeList(key,remote){
  var local=Array.isArray(S[key])?S[key]:[],map={},changedLocal=false;
  local.forEach(function(d){map[d.id]=d;});
  (remote||[]).forEach(function(r){
   var l=map[r.id];
-  if(!l||r.updatedAt>l.updatedAt){map[r.id]=r;changedLocal=true;}
+  if(!l||r.updatedAt>l.updatedAt){if(l&&mergeFav(r,l))keptFav=true;map[r.id]=r;changedLocal=true;}
+  else if(mergeFav(l,r))changedLocal=true;
  });
  S[key]=Object.keys(map).map(function(k){return map[k];});
  return changedLocal;
@@ -994,7 +1013,7 @@ function pull(){
    if(res.status!==200||!res.body.exists||res.body.version<=(L.version||0))return;
    if(E||(window.PR&&PR.busy()))return;   /* not while editing; next check picks it up */
    var clean=libSig()===L.sig;
-   var ch=merge(res.body.data);
+   keptFav=false;var ch=merge(res.body.data);if(keptFav)clean=false;
    L.version=res.body.version;L.lastSynced=res.body.updatedAt;
    if(clean)L.sig=libSig();
    syncing=false;save();
@@ -1140,12 +1159,14 @@ function handleAct(act,el){
   case 'drOpen':d=byId(el.dataset.id);if(d)openEditor(d);break;
   case 'drCat':CAT=el.dataset.cat||'';render();break;
   case 'drLib':libraryModal();break;
-  case 'drF':F[el.dataset.f]=!F[el.dataset.f];render();break;
-  case 'drClearF':Q='';CAT='';F.fav=F.fresh=false;F.src=F.rink='';render();break;
+  case 'drF':
+   var on=!F[el.dataset.f];
+   if(el.dataset.f==='fav'&&on)clearFilters();   /* show every favourite; narrow down from there */
+   F[el.dataset.f]=on;render();break;
+  case 'drClearF':clearFilters();render();break;
   case 'drFav':
    d=byId(el.dataset.id);if(!d)break;
-   if(!d.editedAt)d.editedAt=d.updatedAt||d.createdAt||0;   /* keep its place under "Recent" */
-   d.fav=!d.fav;d.updatedAt=Date.now();save();scheduleSync();   /* not an edit: keeps its place in "Recently edited" */
+   d.fav=!d.fav;d.favAt=Date.now();save();scheduleSync();   /* not an edit: updatedAt stays, so "Recent" order does too */
    if(el.closest('#drList'))refreshList();else el.outerHTML=star(d);
    break;
   case 'drClose':closeEditor();break;
@@ -1224,7 +1245,7 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v19.2',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v19.3',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,libBtn:libBtn,syncHint:syncHint,filterDrills:filterDrills,usage:usage,usedLabel:usedLabel,star:star,LATELY_DAYS:LATELY_DAYS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},

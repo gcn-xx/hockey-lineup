@@ -618,7 +618,10 @@ function handleAct(act,el){
    if(P.pick.j===null){b.drillId=el.dataset.did;if(P.pick.fresh&&dd&&dd.mins)b.mins=dd.mins;}
    else if(b.stations[P.pick.j])b.stations[P.pick.j].drillId=el.dataset.did;
    P.pick=null;touchP(p,true);closeModal();rerender();break;
-  case 'prPkF':PK[el.dataset.f]=!PK[el.dataset.f];refreshPicker();break;
+  case 'prPkF':
+   var pon=!PK[el.dataset.f];
+   if(el.dataset.f==='fav'&&pon){PK.q=PK.cat='';PK.fresh=false;$p('prPickQ').value='';$p('prPickCat').value='';}   /* every favourite, as in the Drills tab */
+   PK[el.dataset.f]=pon;refreshPicker();break;
   case 'prPickCancel':
    if(p&&P.pick&&P.pick.fresh){b=blockById(p,P.pick.bid);if(b&&!b.drillId){p.blocks=p.blocks.filter(function(x){return x!==b;});touchP(p,true);}}
    P.pick=null;closeModal();rerender();break;
