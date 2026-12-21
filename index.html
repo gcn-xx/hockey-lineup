@@ -113,7 +113,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <script>
 'use strict';
 var LSKEY='hockey_liney_v1';
-var APPVER='v19.1';
+var APPVER='v19.2';
 /* per-device beta switch for the Drills tab (not synced, not in backups) */
 var BETAKEY='hockey_lineup_beta_drills';
 function betaOn(){try{return localStorage.getItem(BETAKEY)==='1';}catch(e){return false;}}
@@ -699,13 +699,21 @@ function pushLocalBackup(t){
   games:JSON.parse(JSON.stringify(t.games||[]))});
  if(arr.length>5)arr.shift();
 }
-function doSync(manual){
+/* send unsent changes right away: switching teams or leaving the app would
+   otherwise beat the 3 s timer (v19.2) */
+function flushTeamSync(){
+ var t=T();if(!t||!t.syncCode||syncing||!teamDirty(t))return;
+ clearTimeout(pushT);doSync(false,true);
+}
+function doSync(manual,leaving){
  var t=T();
  if(!t.syncCode||syncing)return;
  if(!manual&&!teamDirty(t)){pullTeam(t);return;}
  syncing=true;
  var body={baseVersion:t.syncVersion||0,data:syncPayload(t)},sig=hashStr(JSON.stringify(body.data));
- fetch(syncUrl(t.syncCode),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+ var out=JSON.stringify(body);
+ /* keepalive lets the request finish after the app closes; browsers cap it at 64 KB */
+ fetch(syncUrl(t.syncCode),{method:'PUT',headers:{'content-type':'application/json'},body:out,keepalive:!!leaving&&new Blob([out]).size<60000})
   .then(function(r){return r.json().then(function(j){return {status:r.status,body:j};});})
   .then(function(res){
    if(res.status===200){
@@ -772,6 +780,7 @@ function armAutoSync(){
 window.addEventListener('online',function(){doSync(false);if(window.DR)DR.sync(false);});
 document.addEventListener('visibilitychange',function(){
  if(document.visibilityState==='visible'){doSync(false);if(window.DR)DR.sync(false);}
+ else flushTeamSync();
 });
 
 /* ---------- modals ---------- */
@@ -871,7 +880,7 @@ document.addEventListener('click',function(e){
   else if(act==='delP'){
    if(confirm('Delete this player?')){removeAllSlots(t,actEl.dataset.pid);t.players=t.players.filter(function(x){return x.id!==actEl.dataset.pid;});save();closeModal();render();}
   }
-  else if(act==='pickTeam'){if(window.PR)PR.onTeamChange();S.active=actEl.dataset.tid;save();closeModal();render();if(T().syncCode)doSync(false);}
+  else if(act==='pickTeam'){flushTeamSync();if(window.PR)PR.onTeamChange();S.active=actEl.dataset.tid;save();closeModal();render();if(T().syncCode)doSync(false);}
   else if(act==='renameTeam'){
    var tt=S.teams.find(function(x){return x.id===actEl.dataset.tid;});
    if(!tt)return;

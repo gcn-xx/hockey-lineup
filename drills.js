@@ -439,9 +439,9 @@ function isoToday(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOf
 function isoDaysAgo(n){var d=new Date(Date.now()-n*864e5);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
 /* drillId -> {n: practices it's in, last: latest dated use up to today} for the current team */
 function usage(){
- var tid=window.T&&T()?T().id:null,td=isoToday(),u={};
+ var tm=window.T&&T()?T():null,td=isoToday(),u={};
  (Array.isArray(S.practices)?S.practices:[]).forEach(function(p){
-  if(p.deleted||p.tpl||p.teamId!==tid)return;
+  if(p.deleted||p.tpl||(window.PR?PR.teamOf(p)!==tm:!tm||p.teamId!==tm.id))return;
   var ids={};(p.blocks||[]).forEach(function(b){if(b.drillId)ids[b.drillId]=1;(b.stations||[]).forEach(function(s){if(s.drillId)ids[s.drillId]=1;});});
   Object.keys(ids).forEach(function(id){
    var x=u[id]||(u[id]={n:0,last:''});x.n++;
@@ -1007,6 +1007,7 @@ function pull(){
 function sync(manual,retry){
  var L=lib();
  if(!L.code||syncing)return;
+ if(window.PR&&PR.stampTeams())save();
  if(!manual&&!retry&&libSig()===L.sig){pull();return;}
  syncing=true;
  var data=payload(),sig=libSig();
@@ -1066,7 +1067,9 @@ function addPack(pack,team){
  pack.drills.forEach(function(d){if(put(S.drills,JSON.parse(JSON.stringify(d))))nd++;});
  if(team)pack.practices.forEach(function(p){
   var c=JSON.parse(JSON.stringify(p));c.id=p.key+'-'+team.id;delete c.key;
-  c.teamId=team.id;c.date='';c.time='';
+  c.teamId=team.id;c.teamName=team.name;if(team.syncCode)c.teamCode=team.syncCode;c.date='';c.time='';
+  /* already here from another device? */
+  if(window.PR&&S.practices.some(function(x){return !x.deleted&&PR.packKey(x)===p.key&&PR.teamOf(x)===team;}))return;
   if(put(S.practices,c))np++;
  });
  return {drills:nd,practices:np};
@@ -1221,7 +1224,7 @@ function handleAct(act,el){
  return true;
 }
 
-window.DR={ver:'v19.1',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
+window.DR={ver:'v19.2',mountPlayer:mountPlayer,renderList:renderList,handleAct:handleAct,sync:function(m){sync(!!m);},
  /* used by practice.js */
  drillSVG:drillSVG,byId:byId,live:live,CATS:CATS,libBtn:libBtn,syncHint:syncHint,filterDrills:filterDrills,usage:usage,usedLabel:usedLabel,star:star,LATELY_DAYS:LATELY_DAYS,scheduleSync:scheduleSync,libSyncCard:libSyncCard,
  openDrill:function(id){var d=byId(id);if(d&&!d.deleted)openEditor(d);},

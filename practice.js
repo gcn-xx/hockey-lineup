@@ -12,7 +12,44 @@ function $p(id){return document.getElementById(id);}
 function practices(){if(!Array.isArray(S.practices))S.practices=[];return S.practices;}
 function byId(id){var a=practices();for(var i=0;i<a.length;i++)if(a[i].id===id&&!a[i].deleted)return a[i];return null;}
 function cur(){return P.id?byId(P.id):null;}
-function teamPractices(){var tid=T().id;return practices().filter(function(p){return !p.deleted&&p.teamId===tid;});}
+/* ---------- which team a practice belongs to (v19.2) ----------
+   Team ids are made up per device, so a synced plan's teamId means nothing on
+   the other device. Plans also carry the team's sync code and name; match on
+   id, then code, then name. Plans that match nothing are listed separately. */
+function normName(s){return String(s||'').trim().toLowerCase();}
+function teamOf(p){
+ var a=S.teams,i;
+ for(i=0;i<a.length;i++)if(a[i].id===p.teamId)return a[i];
+ if(p.teamCode)for(i=0;i<a.length;i++)if(a[i].syncCode===p.teamCode)return a[i];
+ var n=normName(p.teamName);
+ if(n)for(i=0;i<a.length;i++)if(normName(a[i].name)===n)return a[i];
+ return null;
+}
+function setTeam(p,t){p.teamId=t.id;p.teamName=t.name;if(t.syncCode)p.teamCode=t.syncCode;else delete p.teamCode;}
+/* Label the plans made on this device before they sync. updatedAt moves by 1 ms:
+   enough to replace the unlabelled copy elsewhere, never a real later edit. */
+function stampTeams(){
+ var by={},ch=false;S.teams.forEach(function(t){by[t.id]=t;});
+ practices().forEach(function(p){
+  var t=!p.deleted&&!p.tpl&&by[p.teamId];if(!t)return;
+  if(p.teamName===t.name&&(!t.syncCode||p.teamCode===t.syncCode))return;
+  p.teamName=t.name;if(t.syncCode)p.teamCode=t.syncCode;
+  p.updatedAt=(p.updatedAt||0)+1;ch=true;
+ });
+ return ch;
+}
+/* pack practices are added once per device; show one copy unless both were edited */
+function packKey(p){var m=/^(u15-w\d+)-/.exec(p.id);return m?m[1]:null;}
+function untouched(p){return (p.updatedAt||0)-(p.createdAt||0)<1000;}
+function siblings(p){
+ var k=packKey(p),t=teamOf(p);if(!k||!t)return [];
+ return practices().filter(function(x){return x!==p&&!x.deleted&&packKey(x)===k&&teamOf(x)===t;});
+}
+function hiddenCopy(p){
+ return untouched(p)&&siblings(p).some(function(x){return !untouched(x)||x.id<p.id;});
+}
+function teamPractices(){var t=T();return practices().filter(function(p){return !p.deleted&&!p.tpl&&teamOf(p)===t&&!hiddenCopy(p);});}
+function loosePractices(){return practices().filter(function(p){return !p.deleted&&!p.tpl&&!teamOf(p);});}
 function today(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);}
 var saveT=null;
 function touchP(p,now){
@@ -47,6 +84,8 @@ function renderList(){
  if(up.length)h+='<div class="h2">Upcoming</div>'+up.map(cardHTML).join('');
  if(undated.length)h+='<div class="h2">No date yet</div>'+undated.map(cardHTML).join('');
  if(past.length)h+='<div class="h2">Past</div>'+past.slice(0,15).map(cardHTML).join('');
+ var loose=loosePractices().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');});
+ if(loose.length)h+='<div class="h2">Not linked to a team here</div><div class="hint" style="margin:0 2px 8px">These synced from another device, or their team was deleted. Open one to add it to '+esc(t.name)+'.</div>'+loose.map(cardHTML).join('');
  return h;
 }
 function cardHTML(p){
@@ -66,6 +105,7 @@ function renderEdit(){
   '<button class="btn sm" data-act="prPDF"'+((p.blocks||[]).length?'':' disabled')+'>&#128196; Sheet</button>'+
   '<button class="btn sm acc" data-act="prRink"'+((p.blocks||[]).length?'':' disabled')+'>&#9654; Rink mode</button>'+
   '<button class="btn sm" data-act="prMenu">&#8943;</button></div>';
+ if(!teamOf(p))h+='<div class="card"><p class="hint" style="margin:0 0 8px">This plan'+(p.teamName?' is for <b>'+esc(p.teamName)+'</b>, which':'')+' isn\'t linked to a team on this device.</p><button class="btn acc" data-act="prLink" style="width:100%">Add to '+esc(T().name)+'</button></div>';
  h+='<div class="card"><div class="frow"><input class="inp" data-pf="title" value="'+esc(p.title||'')+'" placeholder="Practice title" style="flex:1;font-weight:600"></div>'+
   '<div class="frow"><input class="inp" type="date" data-pf="date" value="'+esc(p.date||'')+'" style="flex:1.4"><input class="inp" type="time" data-pf="time" value="'+esc(p.time||'')+'" style="flex:1"></div>'+
   '<div class="frow"><label class="price"><span>Ice time</span><input class="inp" data-pf="ice" inputmode="numeric" value="'+esc(p.ice||'')+'"><span>min</span></label></div>'+
@@ -490,7 +530,7 @@ function addDays(s,n){var d=new Date((s||today())+'T12:00:00');d.setDate(d.getDa
 /* copy a plan or template into a new practice for the current team */
 function practiceFrom(src,o){
  o=o||{};var c=JSON.parse(JSON.stringify(src)),now=Date.now();
- c.id=nid();c.teamId=T().id;delete c.tpl;delete c.deleted;
+ c.id=nid();setTeam(c,T());delete c.tpl;delete c.deleted;
  c.title=o.title||src.title||'Practice';c.date=o.date!==undefined?o.date:today();c.time=o.time!==undefined?o.time:(src.time||'');
  c.ice=src.ice||60;c.notes=src.notes||'';c.createdAt=c.updatedAt=now;
  c.blocks=(c.blocks||[]).map(function(b){b.id=nid();return b;});
@@ -536,7 +576,8 @@ function handleAct(act,el){
   case 'prFromBlank':
    var last=teamPractices().sort(function(a,c){return c.createdAt-a.createdAt;})[0];
    var np={id:nid(),teamId:T().id,title:'Practice',date:today(),time:'',ice:last?last.ice:60,notes:'',blocks:[],createdAt:Date.now(),updatedAt:Date.now()};
-   practices().push(np);touchP(np,true);openPlan(np);break;
+   setTeam(np,T());practices().push(np);touchP(np,true);openPlan(np);break;
+  case 'prLink':if(!p)break;setTeam(p,T());touchP(p,true);rerender();toast('Added to '+T().name);break;
   case 'prFrom':
    var src=el.dataset.b?BUILTIN.filter(function(x){return x.id===el.dataset.b;})[0]:byId(el.dataset.id);if(!src)break;
    var fromTpl=!!(el.dataset.b||src.tpl);
@@ -550,7 +591,7 @@ function handleAct(act,el){
    if(!p)break;var nw=practiceFrom(p,{date:addDays(p.date,7)});openPlan(nw);toast('Copied to '+fmtDate(nw.date));break;
   case 'prSaveTpl':
    if(!p)break;var nm=prompt('Template name',(p.title||'Practice')+' template');if(nm===null)break;
-   var tpl=JSON.parse(JSON.stringify(p));tpl.id=nid();tpl.tpl=true;tpl.teamId=null;tpl.date='';tpl.time='';tpl.title=nm.trim()||'Template';
+   var tpl=JSON.parse(JSON.stringify(p));tpl.id=nid();tpl.tpl=true;tpl.teamId=null;delete tpl.teamCode;delete tpl.teamName;tpl.date='';tpl.time='';tpl.title=nm.trim()||'Template';
    tpl.blocks.forEach(function(x){x.id=nid();});tpl.createdAt=tpl.updatedAt=Date.now();
    practices().push(tpl);touchP(tpl,true);closeModal();toast('Saved template "'+tpl.title+'"');break;
   case 'prOpen':P.view='edit';P.id=el.dataset.id;rerender();window.scrollTo(0,0);break;
@@ -593,7 +634,8 @@ function handleAct(act,el){
   case 'prDel':
    closeModal();if(!p)break;
    if(!confirm('Delete "'+(p.title||'Practice')+'"? This can\'t be undone.'))break;
-   var now=Date.now();S.practices=practices().map(function(x){return x.id===p.id?{id:p.id,deleted:true,updatedAt:now}:x;});
+   var now=Date.now(),gone={};gone[p.id]=1;siblings(p).filter(untouched).forEach(function(x){gone[x.id]=1;});   /* and its hidden pack copies */
+   S.practices=practices().map(function(x){return gone[x.id]?{id:x.id,deleted:true,updatedAt:now}:x;});
    save();DR.scheduleSync();P.view='list';P.id=null;rerender();toast('Practice deleted');break;
   case 'prRink':if(p)openRink(p);break;
   case 'prRinkExit':closeRink();break;
@@ -618,6 +660,6 @@ function busy(){
  var a=document.activeElement;
  return !!(a&&a.dataset&&(a.dataset.pf||a.dataset.bf||a.dataset.sf));
 }
-window.PR={render:renderTab,handleAct:handleAct,busy:busy,onRemoteChange:function(){},
+window.PR={teamOf:teamOf,stampTeams:stampTeams,setTeam:setTeam,packKey:packKey,render:renderTab,handleAct:handleAct,busy:busy,onRemoteChange:function(){},
  onTeamChange:function(){P.view='list';P.id=null;},_test:{layoutPages:layoutPages,layoutCard:layoutCard,practiceFrom:practiceFrom,BUILTIN:BUILTIN,pdfFromJpegs:pdfFromJpegs,ranges:ranges}};
 })();
